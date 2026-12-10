@@ -1284,13 +1284,7 @@
         startBtn.textContent = (next === 'countdown') ? '취소' : '시작';
         renderSplitInfo();
         // '새 버전' 안내(탭 = 새로고침)가 떠 있는 채로 운동이 시작되면 거두고, 운동이 끝난 뒤 다시 안내한다
-        if (toastAction && next !== 'idle' && next !== 'done') {
-          if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
-          toastEl.hidden = true;
-          toastAction = null;
-          updateToastShown = false;
-          updateReady = true;
-        }
+        if (next !== 'idle' && next !== 'done') withdrawUpdateToast();
         if (updateReady && (next === 'idle' || next === 'done')) { updateReady = false; offerUpdate(); }
         switch (next) {
           case 'idle':
@@ -2191,6 +2185,7 @@
       var modalSavedAt = null;   // 질문을 띄울 때 보여 준 진행 상태의 저장 시각 (그 뒤 다시 저장됐으면 다른 창에서 진행 중인 운동)
       // 진행 중이던 운동(이 기기의 다른 창이나 닫힌 창이 남긴 것)을 이어서 할지 묻는다
       function showResumeModal(p) {
+        withdrawUpdateToast();   // 떠 있던 '새 버전' 안내가 '이어서 하기' 버튼을 가리지 않게 거두고, 질문이 닫힌 뒤 다시 안내한다
         pendingProgress = p;
         modalSavedAt = p.savedAt;
         $('resumeInfo').textContent = describeProgress(p);
@@ -2543,6 +2538,15 @@
       var updateChecking = false;                 // 확인 요청이 진행 중인지 (겹쳐서 받지 않는다)
       var updateToastShown = false;
       var updateReady = false;
+      // 떠 있는 '새 버전' 안내(탭 = 새로고침)를 거두고, 나중에 다시 안내하도록 표시해 둔다
+      function withdrawUpdateToast() {
+        if (!toastAction) return;
+        if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+        toastEl.hidden = true;
+        toastAction = null;
+        updateToastShown = false;
+        updateReady = true;
+      }
       function offerUpdate() {
         if (updateToastShown) return;
         // 운동이 끝난 뒤에 안내. 이어하기 질문이 떠 있으면 '이어서 하기' 버튼을 가리지 않게 질문이 닫힌 뒤에 안내
