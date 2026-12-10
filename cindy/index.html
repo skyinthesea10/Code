@@ -1075,6 +1075,9 @@
       var currentRecordId = null;
       var doneAt = 0;              // 완료 화면의 기준 시각: 화면이 뜬 때(복원한 경우는 기록의 종료 시각)
       var doneGuardUntil = 0;      // performance.now() 기준: 이 시각까지는 결과 화면의 클릭을 무시한다
+      var doneWakeUntil = 0;       // 완료 화면에서 화면 켜짐을 유지할 시각 (앱 전환 뒤 돌아와도 이때까지는 다시 요청)
+      var recordsUnsaved = false;  // 마지막 기록 저장이 실패해 메모리에만 있는 기록이 있음
+      var wallLast = 0;            // 실행 중 마지막으로 읽은 벽시계 (기기 시계가 뒤로 바뀐 것을 알아채기 위해)
 
       // ---------- 저장소 ----------
       function loadMinutes() {
@@ -1101,7 +1104,7 @@
       }
       function saveRecords() {
         if (records.length > MAX_RECORDS) records.length = MAX_RECORDS;
-        try { localStorage.setItem(KEY_REC, JSON.stringify(records)); return true; } catch (e) { return false; }
+        try { localStorage.setItem(KEY_REC, JSON.stringify(records)); recordsUnsaved = false; return true; } catch (e) { recordsUnsaved = true; return false; }
       }
       function savePending(id) {
         try {
@@ -1175,7 +1178,7 @@
         roundsEl.textContent = rounds;
       }
       function fmtDur(ms) {
-        var s = Math.round(ms / 1000);
+        var s = Math.round(Math.max(0, ms) / 1000);
         return Math.floor(s / 60) + ':' + pad(s % 60);
       }
       // 실행·일시정지·완료 상태에서의 경과 시간 (일시정지 동안은 흐르지 않음)
@@ -1279,7 +1282,14 @@
       }
 
       // ---------- 타이머 ----------
-      function timeLeft() { return endAt - Date.now(); }
+      // 실행 중에 기기 시계가 뒤로 바뀌면(수동 변경 등) 종료 시각도 그만큼 당겨, 남은 시간이 늘거나 랩타임이 음수가 되지 않게 한다
+      // (앞으로 바뀌는 것은 절전·백그라운드에서 흐른 시간과 구별할 수 없으므로 그대로 둔다)
+      function timeLeft() {
+        var now = Date.now();
+        if (now < wallLast) endAt -= wallLast - now;
+        wallLast = now;
+        return endAt - now;
+      }
 
       function tick() {
         if (state !== 'running') return;
@@ -1338,6 +1348,7 @@
       function renderCountdown() {
         if (state !== 'countdown') return;
         var left = cdEndAt - Date.now();
+        if (left > COUNTDOWN_MS) { cdEndAt -= left - COUNTDOWN_MS; left = COUNTDOWN_MS; }   // 기기 시계가 뒤로 바뀌어도 3초를 넘기지 않는다
         if (left <= 0) {
           clearInterval(cdTimer); cdTimer = null;
           start();
@@ -1399,17 +1410,25 @@
         }
         unlockMedia();
         endAt = typeof prog.endAt === 'number' ? prog.endAt : Date.now();
+        endAt = Math.min(endAt, Date.now() + progCap(prog));   // 저장 뒤 시계가 뒤로 바뀌었어도 운동 길이를 넘지 않게
+        wallLast = Date.now();
         remainingMs = Math.max(0, timeLeft());
         setState('running');
         scheduleCues();
         startTicking();          // 시간이 이미 끝났으면 첫 tick에서 바로 finish()
         if (state === 'running') { requestWakeLock(); saveProgress(); }
       }
+      // 저장된 진행 상태에서 남아 있을 수 있는 최대 시간 (마지막 라운드까지 쓴 시간을 뺀 운동 길이)
+      function progCap(prog) {
+        var total = prog.totalMs || (prog.runMinutes || 20) * 60000;
+        var mark = typeof prog.lastMark === 'number' ? prog.lastMark : 0;
+        return Math.max(0, Math.min(prog.remainingMs || total, total - mark));
+      }
       function describeProgress(prog) {
         var when = prog.savedAt ? fmtDate(prog.savedAt) : '';
         var head = (prog.runMinutes || 20) + '분 AMRAP · ' + (prog.rounds || 0) + '라운드' + (when ? ' · ' + when + ' 저장' : '');
         if (prog.state === 'paused') return head + '\n일시정지 상태, 남은 시간 ' + fmt(prog.remainingMs || 0);
-        var left = (prog.endAt || 0) - Date.now();
+        var left = Math.min((prog.endAt || 0) - Date.now(), progCap(prog));
         if (left <= 0) return head + '\n시간이 이미 끝났습니다. 이어서 하기를 누르면 기록으로 저장됩니다.';
         return head + '\n진행 중, 남은 시간 ' + fmt(left);
       }
@@ -1429,6 +1448,7 @@
         lastTapAt = -Infinity;
         renderRounds();
         endAt = Date.now() + remainingMs;
+        wallLast = Date.now();
         setState('running');
         sfxStart();
         scheduleCues();
@@ -1456,6 +1476,7 @@
         ensureAudio();
         unlockMedia();
         endAt = Date.now() + remainingMs;
+        wallLast = Date.now();
         setState('running');
         scheduleCues();
         startTicking();
@@ -1489,6 +1510,7 @@
         setState('done');
         renderHistory();
         if (!vibrate([400, 120, 400, 120, 800])) pendingVibe = [400, 120, 400, 120, 800];
+        doneWakeUntil = Date.now() + DONE_WAKE_GRACE_MS;
         scheduleWakeRelease(DONE_WAKE_GRACE_MS);
       }
       function reset() {
@@ -1525,7 +1547,7 @@
         lastTapAt = now;
         rounds += 1;
         var el = elapsedMs();
-        splits.push(el - lastMark);
+        splits.push(Math.max(0, el - lastMark));
         lastMark = el;
         renderRounds();
         renderSplitInfo();
@@ -1704,7 +1726,9 @@
       // ---------- 기록 ----------
       var lastSaveOk = true;
       function addRecord(r, endedAt) {
-        loadRecords();   // 다른 탭/창에서 바뀐 내용을 덮어쓰지 않도록 먼저 다시 읽는다
+        // 다른 탭/창에서 바뀐 내용을 덮어쓰지 않도록 먼저 다시 읽는다.
+        // 단, 저장 실패로 메모리에만 있는 기록이 있으면 그것을 잃지 않도록 그대로 둔다
+        if (!recordsUnsaved) loadRecords();
         var id = Date.now();
         while (records.some(function (x) { return x.id === id; })) id += 1;
         var when = (typeof endedAt === 'number' && isFinite(endedAt) && endedAt <= Date.now()) ? endedAt : Date.now();
@@ -2026,7 +2050,7 @@
         try { data = JSON.parse(text); } catch (e) { return { error: 'JSON 형식이 아닙니다.' }; }
         var list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : null);
         if (!list) return { error: '기록 목록(records)을 찾을 수 없습니다.' };
-        loadRecords();
+        if (!recordsUnsaved) loadRecords();   // 저장 실패로 메모리에만 있는 기록은 잃지 않게 그대로 둔다
         function num(v) { return (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN; }
         var have = {};
         records.forEach(function (r) { have[r.id] = true; });
@@ -2092,13 +2116,24 @@
         }
         return Promise.resolve(fallback());
       }
+      var ioPrefill = '';   // 내보내기로 채워 둔 그대로의 텍스트 (그 상태에서 붙여넣으면 덧붙이지 않고 통째로 바꾼다)
       $('ioBtn').addEventListener('click', function () {
-        ioText.value = exportJSON();
+        ioText.value = records.length ? exportJSON() : '';   // 기록이 없으면 빈 칸: 백업을 바로 붙여넣을 수 있게
+        ioPrefill = ioText.value;
         ioStatus.textContent = records.length ? records.length + '개 기록이 담겨 있습니다.' : '아직 기록이 없습니다. 붙여넣고 가져오기를 누르면 됩니다.';
         ioModal.hidden = false;
       });
+      // 새 기기에서 백업을 붙여넣을 때, 이 기기의 내보내기 텍스트 뒤에 덧붙어 가져오기가 실패하지 않게 한다
+      ioText.addEventListener('paste', function (e) {
+        if (!ioPrefill || ioText.value !== ioPrefill) return;
+        var t = e.clipboardData && e.clipboardData.getData('text');
+        if (!t) return;
+        e.preventDefault();
+        ioText.value = t;
+      });
       $('ioCopy').addEventListener('click', function () {
         var text = ioText.value;
+        if (!text) { ioStatus.textContent = '복사할 기록이 없습니다.'; return; }
         copyText(text).then(function (ok) {
           ioStatus.textContent = ok ? '복사했습니다. 메모 앱 등에 붙여넣어 보관하세요.' : '자동 복사가 막혔습니다. 텍스트를 길게 눌러 직접 복사하세요.';
           if (ok) showToast('복사됨');
@@ -2111,6 +2146,7 @@
         ioStatus.textContent = r.added + '개 가져옴' + (r.skipped ? ' · 이미 있는 기록 ' + r.skipped + '개 건너뜀' : '') + (r.bad ? ' · 형식 오류 ' + r.bad + '개 무시' : '') + (r.dropped ? ' · 저장 한도(' + MAX_RECORDS + '개) 초과 ' + r.dropped + '개 제외' : '') + (r.saved ? '' : ' · 저장 실패(저장소 사용 불가)');
         if (r.added) showToast(r.added + '개 기록을 가져왔습니다');
         ioText.value = exportJSON();
+        ioPrefill = ioText.value;
       });
       $('ioClose').addEventListener('click', function () { ioModal.hidden = true; });
       var ioDownOnBackdrop = false;   // 배경을 눌렀다 뗀 경우에만 닫는다 (글자를 끌어 선택하다 배경에서 놓아도 닫히지 않게)
@@ -2397,6 +2433,11 @@
           scheduleWakeRelease(PAUSE_WAKE_GRACE_MS);   // requestWakeLock()이 지운 해제 타이머를 다시 건다
         } else if (state === 'countdown') {
           requestWakeLock();
+        }
+        // 완료 화면: 앱을 잠깐 전환했다 돌아와도 횟수를 적는 3분 동안은 화면 켜짐을 다시 요청한다
+        if (state === 'done' && doneWakeUntil > Date.now()) {
+          requestWakeLock();
+          scheduleWakeRelease(doneWakeUntil - Date.now());   // requestWakeLock()이 지운 해제 타이머를 다시 건다
         }
         if (state === 'done' && pendingVibe) {
           if (vibrate(pendingVibe)) pendingVibe = null;
