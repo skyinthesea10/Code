@@ -1109,6 +1109,7 @@
       var doneGuardUntil = 0;      // performance.now() 기준: 이 시각까지는 결과 화면의 클릭을 무시한다
       var doneWakeUntil = 0;       // 완료 화면에서 화면 켜짐을 유지할 시각 (앱 전환 뒤 돌아와도 이때까지는 다시 요청)
       var recordsUnsaved = false;  // 마지막 기록 저장이 실패해 메모리에만 있는 기록이 있음
+      var unsavedIds = {};         // 저장에 실패해 메모리에만 있는 새 기록의 id
       var wallLast = 0;            // 실행 중 마지막으로 읽은 벽시계 (기기 시계가 뒤로 바뀐 것을 알아채기 위해)
 
       // ---------- 저장소 ----------
@@ -1136,7 +1137,7 @@
       }
       function saveRecords() {
         if (records.length > MAX_RECORDS) records.length = MAX_RECORDS;
-        try { localStorage.setItem(KEY_REC, JSON.stringify(records)); recordsUnsaved = false; return true; } catch (e) { recordsUnsaved = true; return false; }
+        try { localStorage.setItem(KEY_REC, JSON.stringify(records)); recordsUnsaved = false; unsavedIds = {}; return true; } catch (e) { recordsUnsaved = true; return false; }
       }
       function savePending(id) {
         try {
@@ -1762,6 +1763,7 @@
         var rec = { id: id, date: new Date(when).toISOString(), minutes: runMinutes, rounds: r, reps: 0, splits: splits.slice() };
         records.unshift(rec);
         lastSaveOk = saveRecords();
+        if (!lastSaveOk) unsavedIds[rec.id] = true;
         askPersist();
         return rec.id;
       }
@@ -2490,7 +2492,15 @@
       // 다른 탭/창에서 기록이 바뀌면 바로 반영
       window.addEventListener('storage', function (e) {
         if (e.key !== KEY_REC) return;
+        // 저장에 실패해 이 창에만 있는 새 기록은 다시 읽은 목록에 합쳐 지키고, 다시 저장해 본다
+        // (메모리 목록 전체를 합치면 다른 창에서 지운 기록이 되살아나므로 그 기록만 합친다)
+        var keep = recordsUnsaved ? records.filter(function (r) { return unsavedIds[r.id]; }) : [];
         loadRecords();
+        if (keep.length) {
+          records = keep.concat(records.filter(function (r) { return !unsavedIds[r.id]; }));
+          records.sort(function (a, b) { return (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0); });
+          saveRecords();
+        }
         renderHistory();
         if (state === 'done') {
           // 결과 카드의 기록이 다른 탭에서 바뀌었으면 큰 숫자·카드도 그 값으로 맞춘다
