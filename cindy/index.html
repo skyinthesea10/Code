@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#0b0d12">
+  <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -21,19 +21,28 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <title>Cindy AMRAP</title>
   <style>
+    /* 미니멀 피트니스 테마: 순수 검정 배경, 강조색은 라임 하나, 경고는 노랑·빨강.
+       카드 테두리 대신 면 색과 여백으로 구분한다 */
     :root {
-      --bg: #0b0d12;
-      --panel: #151923;
-      --panel-2: #1c2230;
-      --line: #262d3c;
-      --fg: #f3f5f9;
-      --muted: #8a93a6;
-      --accent: #4f8cff;
-      --green: #3ddc84;
-      --amber: #f5b942;
-      --red: #e5484d;
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+      --bg: #000;
+      --surface: #1c1c1e;          /* 카드·하단 버튼 */
+      --surface-2: #2c2c2e;        /* 카드 안 버튼 */
+      --surface-3: #3a3a3c;
+      --sep: rgba(84, 84, 88, 0.5); /* 목록 구분선 */
+      --fg: #fff;
+      --muted: rgba(235, 235, 245, 0.6);
+      --faint: rgba(235, 235, 245, 0.3);
+      --accent: #a8f000;           /* 라임: 시작·진행 링·최고 기록 */
+      --accent-ink: #0a1200;       /* 라임 위 글자 */
+      --accent-soft: rgba(168, 240, 0, 0.16);
+      --warn: #ffd60a;             /* 남은 1분·일시정지 */
+      --crit: #ff453a;             /* 마지막 10초·삭제·리셋 */
+      --slow: #ff9f0a;             /* 가장 느린 랩 */
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      --num: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
       --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --ring: min(74vw, 38vh, 320px);    /* 진행 링 지름 */
+      --count: min(40vw, 21vh, 180px);   /* 라운드 숫자 크기 */
     }
 
     * {
@@ -50,6 +59,7 @@
       background: var(--bg);
       color: var(--fg);
       font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
     }
     [hidden] { display: none !important; }
 
@@ -80,71 +90,68 @@
     button {
       font-family: inherit;
       border: none;
-      border-radius: 14px;
+      border-radius: 999px;
       color: var(--fg);
-      background: var(--panel-2);
+      background: var(--surface-2);
       cursor: pointer;
       touch-action: manipulation;
-      transition: transform 0.08s ease, background-color 0.2s ease, opacity 0.2s ease;
+      transition: transform 0.1s ease, background-color 0.2s ease, opacity 0.2s ease;
     }
     button:active { transform: scale(0.96); }
     button:disabled { opacity: 0.4; cursor: default; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
     /* ---------- 탭 플래시 ---------- */
     #flash {
       position: fixed;
       inset: 0;
-      background: #fff;
+      background: var(--accent);
       opacity: 0;
       pointer-events: none;
       z-index: 50;
     }
     #flash.on { animation: flash 0.16s ease-out forwards; }
     @keyframes flash {
-      0%   { opacity: 0.32; }
+      0%   { opacity: 0.22; }
       100% { opacity: 0; }
     }
 
-    /* ---------- 상단: 타이머 ---------- */
+    /* ---------- 상단 바 ---------- */
     header {
       flex: 0 0 auto;
       display: grid;
       grid-template-columns: 56px 1fr 56px;
       align-items: center;
-      padding: 10px 14px 0;
-      min-height: 76px;
+      padding: 8px 12px 0;
+      min-height: 60px;
     }
-    #time {
+    .brand {
       text-align: center;
-      font-family: var(--mono);
-      font-size: clamp(44px, 14vw, 60px);
+      font-size: 0.75rem;
       font-weight: 700;
-      line-height: 1;
-      letter-spacing: 0.02em;
-      font-variant-numeric: tabular-nums;
-      transition: color 0.2s ease;
+      letter-spacing: 0.32em;
+      text-indent: 0.32em;   /* 자간만큼 오른쪽으로 밀려 보이는 것 보정 */
+      color: var(--faint);
     }
-    body[data-state="running"] #time.warn { color: var(--amber); }
-    body[data-state="running"] #time.crit { color: var(--red); }
-    body[data-state="paused"] #time { color: var(--muted); }
     .icon-btn {
-      width: 48px;
-      height: 48px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
-      font-size: 20px;
+      background: var(--surface);
+      color: var(--fg);
       display: flex;
       align-items: center;
       justify-content: center;
       justify-self: center;
     }
-    .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
+    .icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    #settingsBtn { color: var(--muted); }
     #iconPlay { display: none; }
     body[data-state="paused"] #iconPause { display: none; }
     body[data-state="paused"] #iconPlay { display: block; }
-    #pauseBtn { background: var(--panel-2); }
-    body[data-state="paused"] #pauseBtn { background: var(--amber); color: #1a1400; }
+    body[data-state="paused"] #pauseBtn { background: var(--accent); color: var(--accent-ink); }
 
-    /* ---------- 중앙: 라운드 ---------- */
+    /* ---------- 가운데: 진행 링 + 라운드 ---------- */
     /* 가운데(라운드·결과·기록)는 화면이 작거나 글꼴이 크면 스크롤되고, 하단 버튼은 항상 고정 */
     #mid {
       flex: 1 1 auto;
@@ -165,45 +172,146 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 18px;
+      padding: 8px 0;
       position: relative;
     }
-    .rounds-label {
-      font-size: 0.9rem;
-      letter-spacing: 0.3em;
-      color: var(--muted);
+
+    /* 진행 링: 경과한 만큼 시계 방향으로 채워지고, 끝나면 닫힌다 */
+    #ring {
+      position: relative;
+      flex: 0 0 auto;
+      width: var(--ring);
+      height: var(--ring);
+      color: var(--accent);
+      transition: color 0.3s ease;
+    }
+    #ring svg.track {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);   /* 12시 방향에서 시작 */
+      overflow: visible;
+    }
+    #ring circle { fill: none; stroke: currentColor; stroke-width: 4.5; }
+    #ring circle.bg { stroke-opacity: 0.18; }
+    /* 시작 전에는 진행 선을 숨긴다 (길이 0이어도 둥근 끝이 점으로 찍히므로) */
+    body[data-state="idle"] #ringProg,
+    body[data-state="countdown"] #ringProg { opacity: 0; }
+    #ringProg {
+      stroke-linecap: round;
+      stroke-dasharray: 289.03;    /* 둘레 2π×46. pathLength를 무시하는 구형 Safari도 같게 보이도록 실제 길이를 쓴다 */
+      stroke-dashoffset: 289.03;
+      transition: stroke-dashoffset 1s linear;
+    }
+    body[data-state="running"] #ring.warn { color: var(--warn); }
+    body[data-state="running"] #ring.crit { color: var(--crit); }
+    body[data-state="paused"] #ring { color: #8e8e93; }
+    .ring-in {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: calc(var(--ring) * 0.025);
+      color: var(--fg);   /* 링의 currentColor(라임)를 글자가 물려받지 않게 */
+    }
+    .ring-label {
+      font-size: clamp(0.72rem, calc(var(--ring) * 0.05), 1rem);
       font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--muted);
     }
-    #rounds {
-      font-size: min(clamp(120px, 44vw, 210px), 30vh);
-      font-weight: 800;
+    .ring-label::before { content: '운동 시간'; }
+    body[data-state="running"] .ring-label::before { content: '남은 시간'; }
+    body[data-state="done"] .ring-label::before { content: '완료'; }
+    body[data-state="done"] .ring-label { color: var(--accent); }
+    #time {
+      text-align: center;
+      font-family: var(--num);
+      font-size: calc(var(--ring) * 0.235);
+      font-weight: 300;
       line-height: 1;
+      letter-spacing: -0.01em;
       font-variant-numeric: tabular-nums;
-      transition: transform 0.08s ease;
+      transition: color 0.2s ease;
     }
-    #rounds.bump { transform: scale(1.06); }
-    #cdBox { display: none; flex-direction: column; align-items: center; }
-    #cdLabel { font-size: 1rem; letter-spacing: 0.3em; color: var(--muted); font-weight: 600; }
+    body[data-state="running"] #time.warn { color: var(--warn); }
+    body[data-state="running"] #time.crit { color: var(--crit); }
+    body[data-state="paused"] #time { color: var(--muted); }
+    #ringCheck {
+      display: none;
+      width: calc(var(--ring) * 0.36);
+      height: calc(var(--ring) * 0.36);
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    #pausedBadge {
+      display: none;
+      background: var(--warn);
+      color: #1a1400;
+      font-weight: 700;
+      font-size: clamp(0.72rem, calc(var(--ring) * 0.046), 0.95rem);
+      padding: 0.4em 0.9em;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    body[data-state="paused"] #pausedBadge { display: block; }
+    body[data-state="paused"] .ring-label { display: none; }
+
+    /* 카운트다운: 링 안의 시간 자리에 3·2·1 */
+    #cdBox { display: none; flex-direction: column; align-items: center; gap: calc(var(--ring) * 0.02); }
+    #cdLabel { font-size: clamp(0.72rem, calc(var(--ring) * 0.05), 1rem); letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
     #cdNum {
-      font-size: min(clamp(140px, 50vw, 240px), 34vh);
-      font-weight: 800;
+      font-family: var(--num);
+      font-size: calc(var(--ring) * 0.36);
+      font-weight: 500;
       line-height: 1;
-      color: var(--amber);
+      color: var(--accent);
       font-variant-numeric: tabular-nums;
     }
     #cdNum.bump { animation: cdBump 0.35s ease-out; }
     @keyframes cdBump { from { transform: scale(1.25); opacity: 0.6; } to { transform: scale(1); opacity: 1; } }
     body[data-state="countdown"] #cdBox { display: flex; }
-    body[data-state="countdown"] .rounds-label,
-    body[data-state="countdown"] #rounds,
-    body[data-state="countdown"] #splitInfo { display: none; }
-    body[data-state="countdown"] #startBtn { background: var(--panel-2); color: var(--fg); }
+    body[data-state="countdown"] .ring-label,
+    body[data-state="countdown"] #time { display: none; }
+    body[data-state="countdown"] #startBtn { background: var(--surface); color: var(--fg); }
+
+    .count {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .rounds-label {
+      font-size: 0.8rem;
+      letter-spacing: 0.12em;
+      text-indent: 0.12em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    #rounds {
+      font-family: var(--num);
+      font-size: var(--count);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      transition: transform 0.08s ease;
+    }
+    #rounds.bump { transform: scale(1.06); }
     #splitInfo {
-      margin-top: 6px;
-      font-family: var(--mono);
+      margin-top: 8px;
+      font-family: var(--num);
       font-size: 0.95rem;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
       min-height: 1.3em;
+      text-align: center;
     }
     #splitInfo b { color: var(--fg); font-weight: 600; }
     #hint {
@@ -215,34 +323,25 @@
       color: var(--muted);
       min-height: 2.6em;
     }
-    #pausedBadge {
-      position: absolute;
-      top: 8px;
-      background: var(--amber);
-      color: #1a1400;
-      font-weight: 700;
-      font-size: 0.9rem;
-      padding: 6px 14px;
-      border-radius: 999px;
-    }
 
     /* ---------- 결과 카드 ---------- */
     #result {
       flex: 0 0 auto;
-      margin: 0 16px 10px;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 14px 16px;
+      margin: 0 16px 12px;
+      background: var(--surface);
+      border-radius: 22px;
+      padding: 18px 18px 16px;
     }
     #result .summary {
       font-size: 1rem;
       color: var(--muted);
-      margin-bottom: 8px;
+      margin-bottom: 12px;
     }
     #result .summary b {
+      font-family: var(--num);
       color: var(--fg);
-      font-size: 1.5rem;
+      font-size: 1.75rem;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
     #result .row {
@@ -251,59 +350,50 @@
       justify-content: space-between;
       gap: 10px;
     }
-    #result .row + .row { margin-top: 6px; }
+    #result .row + .row { margin-top: 10px; }
     #stats {
-      margin-top: 10px;
+      margin-top: 16px;
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
     }
     #stats .stat {
       flex: 1 1 30%;
-      background: rgba(0, 0, 0, 0.25);
-      border-radius: 10px;
-      padding: 8px 10px;
+      overflow-wrap: normal;   /* 아주 좁은 화면에서도 '1:08'·'라운드 평균'이 글자 단위로 쪼개지지 않게 (안 들어가면 칸이 다음 줄로) */
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 14px;
+      padding: 10px 8px;
       text-align: center;
     }
-    #stats .stat .v { font-family: var(--mono); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    #stats .stat .v { font-family: var(--num); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     #stats .stat .k { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
-    #splits {
-      margin-top: 8px;
+    #splits, #historyList .laps {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
     }
-    #splits span {
-      font-family: var(--mono);
+    #splits { margin-top: 12px; }
+    #splits span, #historyList .laps span {
+      font-family: var(--num);
       font-size: 0.78rem;
-      background: rgba(0, 0, 0, 0.25);
-      border-radius: 8px;
-      padding: 4px 7px;
+      font-weight: 500;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 999px;
+      padding: 4px 9px;
       font-variant-numeric: tabular-nums;
     }
-    #splits span.fast { color: var(--green); }
-    #splits span.slow { color: var(--amber); }
-    #historyList .avg { color: var(--muted); font-size: 0.72rem; font-family: var(--mono); }
-    #historyList li { cursor: pointer; }
+    #splits span.fast, #historyList .laps span.fast { color: var(--accent); background: var(--accent-soft); }
+    #splits span.slow, #historyList .laps span.slow { color: var(--slow); background: rgba(255, 159, 10, 0.14); }
     #historyList .laps {
       grid-column: 1 / -1;
       display: none;
-      flex-wrap: wrap;
-      gap: 6px;
       padding: 2px 0 4px;
     }
     #historyList li.open .laps { display: flex; }
-    #historyList .laps span {
-      font-family: var(--mono);
-      font-size: 0.76rem;
-      background: rgba(255, 255, 255, 0.06);
-      border-radius: 8px;
-      padding: 3px 7px;
-      font-variant-numeric: tabular-nums;
-    }
-    #historyList .laps span.fast { color: var(--green); }
-    #historyList .laps span.slow { color: var(--amber); }
     #historyList .laps .none { color: var(--muted); background: none; padding-left: 0; }
+    #historyList .avg { color: var(--muted); font-size: 0.75rem; font-family: var(--num); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    #historyList .star { font-size: 0.72rem; font-weight: 700; color: var(--accent); margin-top: 2px; }
+    #historyList li { cursor: pointer; }
     /* 펼친 기록의 라운드·추가 횟수 수정 */
     #historyList .edit {
       grid-column: 1 / -1;
@@ -318,28 +408,27 @@
       justify-content: space-between;
       gap: 10px;
     }
-    #historyList .edit .row + .row { margin-top: 6px; }
+    #historyList .edit .row + .row { margin-top: 8px; }
     #historyList .edit .lbl { font-size: 0.85rem; color: var(--muted); }
     #historyList .edit .val {
       min-width: 44px;
       text-align: center;
-      font-family: var(--mono);
-      font-size: 1.15rem;
-      font-weight: 700;
+      font-family: var(--num);
+      font-size: 1.2rem;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
     #history h2 .tools { display: flex; align-items: center; gap: 10px; }
     .mini {
-      height: 28px;
-      padding: 0 10px;
-      border-radius: 8px;
+      height: auto;
+      min-height: 30px;   /* 글자가 커져 두 줄이 되면 버튼도 함께 커진다 */
+      padding: 4px 12px;
       font-size: 0.75rem;
       font-weight: 600;
-      color: var(--muted);
-      background: var(--panel-2);
+      color: var(--accent);
+      background: var(--accent-soft);
       letter-spacing: 0;
     }
-    body[data-state="done"] .mini { background: rgba(255,255,255,0.14); color: #fff; }
     textarea {
       width: 100%;
       min-height: 140px;
@@ -349,9 +438,9 @@
       line-height: 1.4;
       color: var(--fg);
       background: var(--bg);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px;
+      border: none;
+      border-radius: 14px;
+      padding: 12px;
       outline: none;
       user-select: text;
       -webkit-user-select: text;
@@ -359,132 +448,163 @@
       margin-bottom: 10px;
       word-break: break-all;   /* 공백 없는 긴 JSON은 글자 단위로 끊는다 */
     }
-    textarea:focus { border-color: var(--accent); }
-    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-    .btn-row button { height: 48px; font-size: 1rem; font-weight: 700; }
-    .btn-primary { background: var(--accent); color: #0b0d12; }
-    .btn-secondary { background: var(--panel-2); color: var(--fg); }
-    .sheet .full { width: 100%; height: 54px; font-size: 1.05rem; font-weight: 800; }
+    textarea:focus { box-shadow: 0 0 0 2px var(--accent); }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .btn-row button { height: 50px; font-size: 1rem; font-weight: 700; }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); }
+    .btn-secondary { background: var(--surface-2); color: var(--fg); }
+    .sheet .full { width: 100%; height: 54px; font-size: 1.05rem; font-weight: 700; }
     .sheet .full + .full { margin-top: 10px; }
-    #resumeInfo { font-size: 0.95rem; color: var(--fg); line-height: 1.6; margin: 0 0 16px; white-space: pre-line; }
+    #resumeInfo { font-size: 0.95rem; color: var(--muted); line-height: 1.6; margin: 0 0 18px; white-space: pre-line; }
     #ioStatus { min-height: 1.2em; }
     #toast {
       position: fixed;
       left: 50%;
-      bottom: calc(96px + env(safe-area-inset-bottom));
+      bottom: calc(100px + env(safe-area-inset-bottom));
       transform: translateX(-50%);
       width: max-content;            /* left: 50% 때문에 폭이 화면 절반으로 줄지 않게, 내용만큼 넓히고 */
       max-width: calc(100% - 40px);  /* 화면 좌우 20px 안에서 줄바꿈 */
-      background: var(--panel-2);
+      background: rgba(58, 58, 60, 0.94);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      backdrop-filter: blur(20px) saturate(180%);
       color: var(--fg);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 14px;
-      font-size: 0.85rem;
+      border-radius: 16px;
+      padding: 11px 16px;
+      font-size: 0.86rem;
+      line-height: 1.45;
       z-index: 120;
-      box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
       pointer-events: none;
     }
-    #toast.action { pointer-events: auto; cursor: pointer; border-color: var(--accent); }
+    #toast.action { pointer-events: auto; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--accent), 0 8px 30px rgba(0, 0, 0, 0.5); }
     #result .lbl { font-size: 0.95rem; color: var(--muted); }
+    /* 화면 확대로 폭이 아주 좁아지면 라벨을 글자 단위로 쪼개지 않고 스테퍼를 다음 줄 오른쪽으로 내린다 */
+    #result .row, #historyList .edit .row { flex-wrap: wrap; }
+    #result .lbl, #historyList .edit .lbl { flex: 1 1 0; min-width: 3.2em; overflow-wrap: normal; }
+    #result .stepper, #historyList .edit .stepper { margin-left: auto; }
     .stepper {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
     }
     .stepper button {
-      width: 44px;
-      height: 42px;
-      font-size: 1.4rem;
-      font-weight: 700;
-      border-radius: 12px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      font-size: 1.35rem;
+      font-weight: 500;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .stepper input {
       width: 64px;
-      height: 42px;
+      height: 40px;
       text-align: center;
-      font-family: var(--mono);
-      font-size: 1.4rem;
-      font-weight: 700;
+      font-family: var(--num);
+      font-size: 1.35rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
       border-radius: 12px;
-      border: 1px solid var(--line);
+      border: none;
       background: var(--bg);
       color: var(--fg);
       outline: none;
       -webkit-user-select: text;
       user-select: text;
     }
-    .stepper input:focus { border-color: var(--accent); }
+    .stepper input:focus { box-shadow: 0 0 0 2px var(--accent); }
     #result .saved {
-      margin-top: 8px;
+      margin-top: 12px;
       font-size: 0.78rem;
-      color: var(--green);
+      line-height: 1.5;
+      color: var(--accent);
     }
 
-    /* ---------- 이력 ---------- */
+    /* ---------- 이력: 제목은 카드 밖, 목록은 둥근 면 하나 ---------- */
     #history {
-      margin: 0 16px 10px;
+      margin: 8px 16px 16px;
       flex: 0 0 auto;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 18px;
       display: flex;
       flex-direction: column;
     }
     #history h2 {
       margin: 0;
-      padding: 12px 16px 8px;
-      font-size: 0.85rem;
-      color: var(--muted);
-      letter-spacing: 0.1em;
+      padding: 0 4px 10px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--fg);
       display: flex;
+      align-items: center;
       justify-content: space-between;
+      gap: 8px;                /* 자리가 모자라도 '기록'과 횟수가 붙지 않게 */
+      overflow-wrap: normal;   /* 큰 글자에서도 '기록'·'300회'가 글자 단위로 쪼개지지 않게 (대신 버튼 글이 두 줄로) */
     }
+    #historyCount { font-size: 0.8rem; font-weight: 500; color: var(--muted); }
     #historyList {
       list-style: none;
       margin: 0;
-      padding: 0 8px 8px;
+      padding: 0;
+      background: var(--surface);
+      border-radius: 22px;
+      overflow: hidden;
     }
+    #historyList:empty { display: none; }
     #historyList li {
       display: grid;
       grid-template-columns: 1fr auto auto;
       align-items: center;
-      gap: 10px;
-      padding: 10px 8px 10px 12px;
-      border-radius: 12px;
+      gap: 8px 10px;
+      padding: 12px 8px 12px 18px;
       font-size: 0.9rem;
+      position: relative;
     }
-    #historyList li + li { border-top: 1px solid var(--line); border-radius: 0; }
-    #historyList li.best { background: rgba(245, 185, 66, 0.12); border-radius: 12px; }
-    #historyList li.best + li { border-top: none; }
-    #historyList .when { color: var(--muted); font-size: 0.8rem; }
+    /* 날짜·별·평균 열은 아주 좁아도 '10:00'·'(30분)'·'1:12/R'을 중간에서 끊지 않는다 (자리가 모자라면 점수가 두 줄로) */
+    #historyList li > div:first-child { overflow-wrap: normal; }
+    #historyList li + li::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 18px;
+      right: 0;
+      border-top: 0.5px solid var(--sep);
+    }
+    #historyList li.open { background: rgba(255, 255, 255, 0.03); }
+    #historyList .when { color: var(--fg); font-size: 0.88rem; font-weight: 500; }
     #historyList .score {
-      font-family: var(--mono);
-      font-weight: 700;
+      font-family: var(--num);
+      font-size: 1.05rem;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
+      overflow-wrap: normal;   /* 보통은 한 줄. 아주 좁으면 날짜 열을 쪼개는 대신 띄어쓰기에서 줄을 바꾼다 */
+      text-align: right;
     }
-    #historyList li.best .score { color: var(--amber); }
+    #historyList li.best .score { color: var(--accent); }
     #historyList .del {
-      width: 40px;
+      width: 36px;
       height: 36px;
-      border-radius: 10px;
+      border-radius: 50%;
       background: transparent;
       color: var(--muted);
-      font-size: 1.1rem;
+      font-size: 1.15rem;
     }
     #historyList .del.confirm {
-      background: #b3262c;
+      background: var(--crit);
       color: #fff;
-      font-size: 0.88rem;
-      font-weight: 800;
+      font-size: 0.85rem;
+      font-weight: 700;
       width: auto;
-      padding: 0 10px;
+      padding: 0 12px;
+      border-radius: 999px;
     }
     #historyEmpty {
-      padding: 6px 16px 16px;
+      padding: 18px;
+      background: var(--surface);
+      border-radius: 22px;
       color: var(--muted);
       font-size: 0.85rem;
+      line-height: 1.5;
     }
 
     /* ---------- 하단 버튼 ---------- */
@@ -498,51 +618,56 @@
     }
     #startBtn {
       grid-column: 1 / -1;
-      height: 68px;
-      font-size: 1.35rem;
-      font-weight: 800;
-      background: var(--accent);
-      color: #fff;
-    }
-    #minusBtn {
-      height: 52px;
+      height: 62px;
       font-size: 1.2rem;
       font-weight: 700;
-      background: var(--panel-2);
+      letter-spacing: 0.02em;
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    #minusBtn {
+      height: 56px;
+      font-family: var(--num);
+      font-size: 1.2rem;
+      font-weight: 600;
+      background: var(--surface);
       color: var(--fg);
     }
     #resetBtn {
-      height: 52px;
+      height: 56px;
       position: relative;
       overflow: hidden;
       font-size: 0.95rem;
-      font-weight: 700;
-      background: var(--panel-2);
-      color: var(--muted);
+      font-weight: 600;
+      background: var(--surface);
+      color: var(--fg);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       line-height: 1.15;
     }
-    #resetBtn small { font-size: 0.72rem; font-weight: 500; }
+    #resetBtn small { font-size: 0.7rem; font-weight: 500; color: var(--muted); }
     #resetBtn .fill {
       position: absolute;
       left: 0; top: 0; bottom: 0;
       width: 0%;
-      background: var(--red);
-      opacity: 0.55;
+      background: var(--crit);
+      opacity: 0.6;
       pointer-events: none;
     }
     #resetBtn.holding { color: #fff; }
+    #resetBtn.holding small { color: rgba(255, 255, 255, 0.8); }
     #resetBtn.holding .fill { transition: width 2s linear; width: 100%; }
     #resetBtn span, #resetBtn small { position: relative; }
 
-    /* ---------- 설정 모달 ---------- */
+    /* ---------- 시트(설정·이어하기·내보내기) ---------- */
     .modal {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.6);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
       z-index: 100;
       display: flex;
       align-items: flex-end;
@@ -556,55 +681,95 @@
       touch-action: pan-y;
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
-      background: var(--panel);
-      border-radius: 22px 22px 0 0;
-      padding: 18px 20px calc(20px + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 28px 28px 0 0;
+      padding: 24px 20px calc(20px + env(safe-area-inset-bottom));
     }
-    .sheet h2 { margin: 0 0 14px; font-size: 1.05rem; }
+    .sheet h2 { margin: 0 0 18px; font-size: 1.2rem; font-weight: 700; line-height: 1.35; }
     .field {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       margin-bottom: 14px;
+      flex-wrap: wrap;   /* 화면 확대로 아주 좁아지면 스테퍼를 다음 줄 오른쪽으로 */
     }
-    .field label { color: var(--muted); font-size: 0.95rem; }
+    /* '운동 시간'은 글자 단위로 쪼개지 않는다. 라벨은 글자 폭(max-content)보다 넓어지지 않게 해
+       빈 곳을 눌러도 입력칸에 초점이 가지 않게 한다 */
+    .field label { color: var(--fg); font-size: 0.95rem; flex: 1 1 0; min-width: 3.2em; max-width: max-content; overflow-wrap: normal; }
+    .field .stepper { margin-left: auto; }
     .field .stepper input { width: 72px; }
     .toggle {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 16px;
     }
-    .toggle label { color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
-    .toggle input { width: 22px; height: 22px; accent-color: var(--accent); flex: 0 0 auto; }
+    .toggle label { color: var(--fg); font-size: 0.9rem; line-height: 1.4; }
+    .toggle label small { color: var(--muted); }
+    /* iOS식 스위치 */
+    .toggle input {
+      -webkit-appearance: none;
+      appearance: none;
+      position: relative;
+      flex: 0 0 auto;
+      width: 51px;
+      height: 31px;
+      margin: 0;
+      border-radius: 999px;
+      background: var(--surface-3);
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+    .toggle input::before {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 27px;
+      height: 27px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s ease;
+    }
+    .toggle input:checked { background: var(--accent); }
+    .toggle input:checked::before { transform: translateX(20px); }
+    /* 프리셋: 분할 버튼 */
     .presets {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      gap: 2px;
+      padding: 3px;
       margin-bottom: 16px;
+      background: rgba(118, 118, 128, 0.24);
+      border-radius: 12px;
     }
     .presets button {
-      height: 44px;
-      font-size: 1rem;
-      font-weight: 700;
+      height: 38px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      background: transparent;
+      border-radius: 9px;
     }
-    .presets button.active { background: var(--accent); color: #0b0d12; }
+    .presets button.active { background: #636366; }
     #closeSettings {
       width: 100%;
       height: 54px;
       font-size: 1.1rem;
-      font-weight: 800;
+      font-weight: 700;
       background: var(--accent);
-      color: #0b0d12;
+      color: var(--accent-ink);
     }
     .note {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       color: var(--muted);
-      line-height: 1.5;
-      margin: 0 0 14px;
+      line-height: 1.55;
+      margin: 0 0 16px;
     }
 
     /* ---------- 상태별 표시 ---------- */
@@ -639,36 +804,83 @@
     body[data-state="done"] #startBtn,
     body[data-state="done"] #minusBtn,
     body[data-state="done"] #hint { display: none; }
-    body[data-state="done"] #resetBtn { grid-column: 1 / -1; height: 60px; }
-    body[data-state="done"] main { flex: 0 0 auto; padding: 4px 0 8px; }
-    body[data-state="done"] #rounds { font-size: min(clamp(72px, 24vw, 120px), 16vh); }
-    body[data-state="done"] .rounds-label { color: #fff; }
     #result.gone .row { opacity: 0.35; pointer-events: none; }
-    #result.gone .saved { color: var(--amber); }
-    #result .saved.warn { color: var(--amber); }
+    #result.gone .saved { color: var(--warn); }
+    #result .saved.warn { color: var(--warn); }
 
-    /* 종료: 배경이 붉게 바뀌고 잠시 깜빡임 */
+    /* 종료: 링이 닫히고 체크 표시, 위쪽은 링과 라운드를 한 줄로 요약 */
+    body[data-state="done"] main { flex: 0 0 auto; flex-direction: row; gap: 22px; padding: 10px 0 18px; }
+    body[data-state="done"] #ring { --ring: min(30vw, 16vh, 124px); }
+    body[data-state="done"] #time,
+    body[data-state="done"] #splitInfo { display: none; }
+    body[data-state="done"] #ringCheck { display: block; }
+    body[data-state="done"] .ring-label { font-size: 0.75rem; }
+    body[data-state="done"] .count { align-items: flex-start; }
+    body[data-state="done"] #rounds { font-size: min(clamp(72px, 24vw, 112px), 15vh); }
+    body[data-state="done"] #resetBtn { grid-column: 1 / -1; height: 62px; background: var(--accent); color: var(--accent-ink); }
+    body[data-state="done"] #resetBtn small { color: rgba(10, 18, 0, 0.6); }
+    body[data-state="done"] #resetBtn .fill { background: #000; opacity: 0.28; }
+
+    /* 종료 순간 배경이 라임빛으로 몇 번 맥박친다 (멀리서도 끝난 걸 알 수 있게) */
     body[data-state="done"] {
-      background: #5a1a1f;
-      animation: doneFlash 0.6s ease-in-out 6 alternate;   /* 짝수 번이어야 어두운 색에서 끝나 마지막에 색이 튀지 않는다 */
+      background: var(--bg);
+      animation: doneFlash 0.6s ease-in-out 6 alternate;   /* 짝수 번이어야 검정에서 끝나 마지막에 색이 튀지 않는다 */
     }
     @keyframes doneFlash {
-      from { background-color: #5a1a1f; }
-      to   { background-color: #c0303a; }
+      from { background-color: #000; }
+      to   { background-color: #3c5600; }
     }
-    body[data-state="done"] #time { color: #ffb4b8; }
-    body[data-state="done"] #history,
-    body[data-state="done"] #result { background: rgba(0, 0, 0, 0.35); border-color: rgba(255,255,255,0.12); }
-    body[data-state="done"] #resetBtn { background: rgba(255,255,255,0.14); color: #fff; }
 
     @media (prefers-reduced-motion: reduce) {
       body[data-state="done"] { animation: none; }
-      #flash.on { animation: none; opacity: 0.22; }
+      #flash.on { animation: none; opacity: 0.16; }
+      #ringProg { transition: none; }
+    }
+
+    /* 세로가 짧은 화면: 링과 숫자를 줄여 하단 버튼 위에 다 들어가게 */
+    @media (max-height: 640px) {
+      :root { --ring: min(70vw, 34vh, 320px); --count: min(36vw, 19vh, 180px); }
+      header { min-height: 54px; }
+      main { gap: 12px; }
+      #hint { min-height: 0; }
+    }
+
+    /* 가로 화면: 링과 라운드를 좌우로 */
+    @media (orientation: landscape) and (max-height: 520px) {
+      :root { --ring: min(58vh, 40vw, 320px); --count: min(30vh, 22vw, 180px); }
+      header { min-height: 50px; padding-top: 4px; }
+      main { flex-direction: row; gap: 7vw; padding: 4px 0; }
+      #hint { min-height: 0; }
+      footer { padding-top: 8px; padding-bottom: 10px; }
+      #startBtn { height: 54px; }
+      #minusBtn, #resetBtn { height: 50px; }
+      body[data-state="done"] #ring { --ring: min(30vh, 124px); }
+    }
+
+    /* 높이가 아주 낮은 가로 화면(안드로이드 크롬 가로 등): 토스트는 헤더 가운데로 올려 링·숫자를 가리지 않게 하고,
+       링은 헤더·하단 버튼 사이 높이 안에 들어가게 줄인다 (310px 이상에서는 58vh가 더 작아 그대로) */
+    @media (orientation: landscape) and (max-height: 340px) {
+      :root { --ring: min(58vh, calc(100vh - 130px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 40vw, 320px); }
+      #toast {
+        top: calc(4px + env(safe-area-inset-top));
+        bottom: auto;
+        max-width: calc(100% - 136px - env(safe-area-inset-left) - env(safe-area-inset-right));   /* 좌우 헤더 버튼은 가리지 않게 */
+      }
+    }
+    /* 그보다 더 낮으면 운동 중 안내문은 숨긴다 (잘려서 반만 보이지 않게) */
+    @media (orientation: landscape) and (max-height: 300px) {
+      body[data-state="countdown"] #hint,
+      body[data-state="running"] #hint,
+      body[data-state="paused"] #hint { display: none; }
     }
 
     /* 키 큰 화면(태블릿/PC)에서 가운데 정렬 */
     @media (min-width: 600px) {
       header, main, #result, #history, footer { width: 100%; max-width: 480px; margin-left: auto; margin-right: auto; }
+    }
+    /* 휴대폰 가로 화면은 링과 라운드를 좌우로 놓을 만큼 넓게 쓴다 */
+    @media (min-width: 600px) and (orientation: landscape) and (max-height: 520px) {
+      header, main { max-width: 760px; }
     }
   </style>
 </head>
@@ -679,7 +891,7 @@
     <button id="settingsBtn" class="icon-btn" data-nocount aria-label="설정">
       <svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 .1-1 7.6 7.6 0 0 0-.1-1l2.1-1.6a.5.5 0 0 0 .1-.7l-2-3.4a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.4a.5.5 0 0 0 .1.7L4.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.7l2 3.4c.1.2.4.3.6.2l2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.2 0 .5-.2.5-.4l.4-2.7a7.3 7.3 0 0 0 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.4a.5.5 0 0 0-.1-.7L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
     </button>
-    <div id="time" role="timer" aria-live="off">20:00</div>
+    <div class="brand" aria-hidden="true">CINDY</div>
     <button id="pauseBtn" class="icon-btn" data-nocount aria-label="일시정지">
       <svg id="iconPause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
       <svg id="iconPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -688,12 +900,26 @@
 
   <div id="mid" data-scroll>
   <main>
-    <div id="pausedBadge">일시정지 · 탭 잠김</div>
-    <div id="cdBox" aria-live="assertive"><div id="cdLabel">준비</div><div id="cdNum">3</div></div>
-    <div class="rounds-label">ROUNDS</div>
-    <div id="rounds">0</div>
-    <div id="splitInfo"></div>
-    <div id="hint">시작을 누른 뒤 화면 아무 곳이나 탭하면 라운드가 올라갑니다</div>
+    <!-- 진행 링: 남은 시간을 둘러싸고, 경과한 만큼 채워진다 -->
+    <div id="ring">
+      <svg class="track" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="bg" cx="50" cy="50" r="46"/>
+        <circle id="ringProg" cx="50" cy="50" r="46"/>
+      </svg>
+      <div class="ring-in">
+        <div class="ring-label" aria-hidden="true"></div>
+        <div id="pausedBadge">일시정지 · 탭 잠김</div>
+        <div id="time" role="timer" aria-live="off">20:00</div>
+        <div id="cdBox" aria-live="assertive"><div id="cdLabel">준비</div><div id="cdNum">3</div></div>
+        <svg id="ringCheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 7.8"/></svg>
+      </div>
+    </div>
+    <div class="count">
+      <div class="rounds-label">라운드</div>
+      <div id="rounds">0</div>
+      <div id="splitInfo"></div>
+      <div id="hint">시작을 누른 뒤 화면 아무 곳이나 탭하면 라운드가 올라갑니다</div>
+    </div>
   </main>
 
   <section id="result" data-nocount>
@@ -817,6 +1043,8 @@
       var historyCount = $('historyCount');
       var splitInfoEl = $('splitInfo');
       var cdNum = $('cdNum');
+      var ringEl = $('ring');
+      var ringProg = $('ringProg');
       var statsEl = $('stats');
       var splitsEl = $('splits');
 
@@ -836,6 +1064,8 @@
       var DONE_WAKE_GRACE_MS = 3 * 60 * 1000;
       var PAUSE_WAKE_GRACE_MS = 10 * 60 * 1000;   // 일시정지 중 화면을 켜 두는 시간
       var PENDING_MAX_AGE_MS = 60 * 60 * 1000;    // 완료 화면은 종료 시각에서 60분까지만 유지·복원
+      var BTN_GUARD_MS = 400;     // 버튼을 누른 직후 이 시간 안의 시작·일시정지·이어하기 클릭은 더블탭으로 보고 무시
+      var DONE_TAP_GUARD_MS = 1000;   // 운동이 끝난 직후 이 시간 동안은 결과 화면의 클릭을 무시 (종료 순간의 늦은 탭)
 
       // ---------- 상태 ----------
       var state = 'idle';          // idle | countdown | running | paused | done
@@ -876,6 +1106,11 @@
       var records = [];
       var currentRecordId = null;
       var doneAt = 0;              // 완료 화면의 기준 시각: 화면이 뜬 때(복원한 경우는 기록의 종료 시각)
+      var doneGuardUntil = 0;      // performance.now() 기준: 이 시각까지는 결과 화면의 클릭을 무시한다
+      var doneWakeUntil = 0;       // 완료 화면에서 화면 켜짐을 유지할 시각 (앱 전환 뒤 돌아와도 이때까지는 다시 요청)
+      var recordsUnsaved = false;  // 마지막 기록 저장이 실패해 메모리에만 있는 기록이 있음
+      var unsavedIds = {};         // 저장에 실패해 메모리에만 있는 새 기록의 id
+      var wallLast = 0;            // 실행 중 마지막으로 읽은 벽시계 (기기 시계가 뒤로 바뀐 것을 알아채기 위해)
 
       // ---------- 저장소 ----------
       function loadMinutes() {
@@ -902,7 +1137,7 @@
       }
       function saveRecords() {
         if (records.length > MAX_RECORDS) records.length = MAX_RECORDS;
-        try { localStorage.setItem(KEY_REC, JSON.stringify(records)); return true; } catch (e) { return false; }
+        try { localStorage.setItem(KEY_REC, JSON.stringify(records)); recordsUnsaved = false; unsavedIds = {}; return true; } catch (e) { recordsUnsaved = true; return false; }
       }
       function savePending(id) {
         try {
@@ -960,12 +1195,23 @@
         var s = Math.ceil(ms / 1000);
         timeEl.classList.toggle('warn', s <= 60 && s > 10);
         timeEl.classList.toggle('crit', s <= 10);
+        ringEl.classList.toggle('warn', s <= 60 && s > 10);
+        ringEl.classList.toggle('crit', s <= 10);
+        renderRing(ms);
+      }
+      // 진행 링: 경과한 비율만큼 채운다 (dashoffset = 둘레면 빈 링, 0이면 닫힌 링)
+      var RING_LEN = 289.03;   // 2π × 46 (CSS의 stroke-dasharray와 같은 값)
+      var ringOff = null;
+      function renderRing(ms) {
+        var f = totalMs > 0 ? 1 - ms / totalMs : 0;
+        var off = (RING_LEN * (1 - Math.min(1, Math.max(0, f)))).toFixed(2);
+        if (off !== ringOff) { ringOff = off; ringProg.style.strokeDashoffset = off; }
       }
       function renderRounds() {
         roundsEl.textContent = rounds;
       }
       function fmtDur(ms) {
-        var s = Math.round(ms / 1000);
+        var s = Math.round(Math.max(0, ms) / 1000);
         return Math.floor(s / 60) + ':' + pad(s % 60);
       }
       // 실행·일시정지·완료 상태에서의 경과 시간 (일시정지 동안은 흐르지 않음)
@@ -998,10 +1244,10 @@
       function renderSplitInfo() {
         if (state !== 'running' && state !== 'paused') { splitInfoEl.textContent = ''; return; }
         var cur = elapsedMs() - lastMark;
-        var html = '이번 <b>' + fmtDur(cur) + '</b>';
+        var html = '이번&nbsp;<b>' + fmtDur(cur) + '</b>';   // 라벨과 값은 줄바꿈으로 떨어지지 않게 붙인다
         if (splits.length) {
-          html += ' · 지난 <b>' + fmtDur(splits[splits.length - 1]) + '</b>';
-          html += ' · 평균 <b>' + fmtDur(avgSplit(splits)) + '</b>';
+          html += ' · 지난&nbsp;<b>' + fmtDur(splits[splits.length - 1]) + '</b>';
+          html += ' · 평균&nbsp;<b>' + fmtDur(avgSplit(splits)) + '</b>';
         }
         splitInfoEl.innerHTML = html;
       }
@@ -1038,6 +1284,8 @@
         resetLabel.textContent = (next === 'done') ? '새 운동' : '리셋';
         startBtn.textContent = (next === 'countdown') ? '취소' : '시작';
         renderSplitInfo();
+        // '새 버전' 안내(탭 = 새로고침)가 떠 있는 채로 운동이 시작되면 거두고, 운동이 끝난 뒤 다시 안내한다
+        if (next !== 'idle' && next !== 'done') withdrawUpdateToast();
         if (updateReady && (next === 'idle' || next === 'done')) { updateReady = false; offerUpdate(); }
         switch (next) {
           case 'idle':
@@ -1052,6 +1300,7 @@
             break;
           case 'paused':
             hintEl.textContent = '재개하려면 오른쪽 위 버튼을 누르세요';
+            document.title = fmt(remainingMs) + ' · ' + rounds + 'R';
             break;
           case 'done':
             document.title = '완료 ' + rounds + 'R · Cindy AMRAP';
@@ -1060,7 +1309,14 @@
       }
 
       // ---------- 타이머 ----------
-      function timeLeft() { return endAt - Date.now(); }
+      // 실행 중에 기기 시계가 뒤로 바뀌면(수동 변경 등) 종료 시각도 그만큼 당겨, 남은 시간이 늘거나 랩타임이 음수가 되지 않게 한다
+      // (앞으로 바뀌는 것은 절전·백그라운드에서 흐른 시간과 구별할 수 없으므로 그대로 둔다)
+      function timeLeft() {
+        var now = Date.now();
+        if (now < wallLast) endAt -= wallLast - now;
+        wallLast = now;
+        return endAt - now;
+      }
 
       function tick() {
         if (state !== 'running') return;
@@ -1089,9 +1345,18 @@
         if (tickId !== null) { clearInterval(tickId); tickId = null; }
       }
 
+      // 다른 창(또는 닫힌 창)이 남긴 진행 중인 운동이 있으면 덮어쓰지 않고, 앱을 열 때와 같은 질문을 띄운다
+      function askAboutOther() {
+        var p = loadProgress();
+        if (!p || p.owner === INSTANCE) return false;
+        showResumeModal(p);
+        return true;
+      }
+
       // 시작 버튼 → 3·2·1 카운트다운 → start()
       function beginCountdown() {
         if (state !== 'idle' || modalOpen()) return;
+        if (askAboutOther()) return;
         settingsEl.hidden = true;
         var ctx = ensureAudio();
         unlockMedia();
@@ -1110,6 +1375,7 @@
       function renderCountdown() {
         if (state !== 'countdown') return;
         var left = cdEndAt - Date.now();
+        if (left > COUNTDOWN_MS) { cdEndAt -= left - COUNTDOWN_MS; left = COUNTDOWN_MS; }   // 기기 시계가 뒤로 바뀌어도 3초를 넘기지 않는다
         if (left <= 0) {
           clearInterval(cdTimer); cdTimer = null;
           start();
@@ -1154,7 +1420,7 @@
         splits = Array.isArray(prog.splits) ? prog.splits.filter(function (n) { return typeof n === 'number' && isFinite(n); }) : [];
         lastMark = typeof prog.lastMark === 'number' ? prog.lastMark : 0;
         lastSec = null;
-        lastTapAt = -Infinity;
+        lastTapAt = performance.now();   // '이어서 하기'를 두 번 눌렀을 때 두 번째 탭이 라운드로 세어지지 않게
         currentRecordId = null;
         savePending(null);
         ensureAudio();
@@ -1171,23 +1437,32 @@
         }
         unlockMedia();
         endAt = typeof prog.endAt === 'number' ? prog.endAt : Date.now();
+        endAt = Math.min(endAt, Date.now() + progCap(prog));   // 저장 뒤 시계가 뒤로 바뀌었어도 운동 길이를 넘지 않게
+        wallLast = Date.now();
         remainingMs = Math.max(0, timeLeft());
         setState('running');
         scheduleCues();
         startTicking();          // 시간이 이미 끝났으면 첫 tick에서 바로 finish()
         if (state === 'running') { requestWakeLock(); saveProgress(); }
       }
+      // 저장된 진행 상태에서 남아 있을 수 있는 최대 시간 (마지막 라운드까지 쓴 시간을 뺀 운동 길이)
+      function progCap(prog) {
+        var total = prog.totalMs || (prog.runMinutes || 20) * 60000;
+        var mark = typeof prog.lastMark === 'number' ? prog.lastMark : 0;
+        return Math.max(0, Math.min(prog.remainingMs || total, total - mark));
+      }
       function describeProgress(prog) {
         var when = prog.savedAt ? fmtDate(prog.savedAt) : '';
         var head = (prog.runMinutes || 20) + '분 AMRAP · ' + (prog.rounds || 0) + '라운드' + (when ? ' · ' + when + ' 저장' : '');
         if (prog.state === 'paused') return head + '\n일시정지 상태, 남은 시간 ' + fmt(prog.remainingMs || 0);
-        var left = (prog.endAt || 0) - Date.now();
+        var left = Math.min((prog.endAt || 0) - Date.now(), progCap(prog));
         if (left <= 0) return head + '\n시간이 이미 끝났습니다. 이어서 하기를 누르면 기록으로 저장됩니다.';
         return head + '\n진행 중, 남은 시간 ' + fmt(left);
       }
 
       function start() {
         if (state !== 'idle' && state !== 'countdown') return;
+        if (askAboutOther()) { cancelCountdown(); return; }   // 카운트다운 중에 다른 창이 운동을 시작한 경우
         settingsEl.hidden = true;
         ensureAudio();
         runMinutes = minutes;
@@ -1200,6 +1475,7 @@
         lastTapAt = -Infinity;
         renderRounds();
         endAt = Date.now() + remainingMs;
+        wallLast = Date.now();
         setState('running');
         sfxStart();
         scheduleCues();
@@ -1227,6 +1503,7 @@
         ensureAudio();
         unlockMedia();
         endAt = Date.now() + remainingMs;
+        wallLast = Date.now();
         setState('running');
         scheduleCues();
         startTicking();
@@ -1250,17 +1527,23 @@
         currentRecordId = addRecord(rounds, endAt);
         savePending(currentRecordId);
         doneAt = Date.now();
+        doneGuardUntil = performance.now() + DONE_TAP_GUARD_MS;
         clearProgress();
         // 종료음(약 2.7초)이 다 울린 뒤 오디오 세션을 놓아 준다 (멈췄던 음악이 다시 켜지도록)
         if (mediaStopTimer) clearTimeout(mediaStopTimer);
         mediaStopTimer = setTimeout(function () { mediaStopTimer = null; if (state === 'done') releaseAudioSession(); }, 4000);
         showResultCard();
+        holdCancel();   // 실행 중에 시작한 '리셋' 길게 누르기가 완료 화면의 '새 운동'으로 이어지지 않게
         setState('done');
         renderHistory();
         if (!vibrate([400, 120, 400, 120, 800])) pendingVibe = [400, 120, 400, 120, 800];
+        doneWakeUntil = Date.now() + DONE_WAKE_GRACE_MS;
         scheduleWakeRelease(DONE_WAKE_GRACE_MS);
       }
       function reset() {
+        // 이 창이 진행 중인 운동의 주인일 때만 저장된 진행 상태를 지운다
+        // (완료·대기 화면인 다른 창의 '새 운동'이나 60분 자동 정리가 실행 중인 창의 운동을 날리지 않게)
+        var owned = (state === 'running' || state === 'paused');
         stopTicking();
         cancelCues();
         totalMs = minutes * 60000;
@@ -1269,9 +1552,10 @@
         splits = [];
         lastMark = 0;
         lastSec = null;
+        var pend = loadPending();
+        if (pend === null || pend === currentRecordId) savePending(null);   // 다른 창이 방금 끝낸 기록의 완료 화면 표시는 남긴다
         currentRecordId = null;
-        savePending(null);
-        clearProgress();
+        if (owned) clearProgress();
         if (mediaStopTimer) { clearTimeout(mediaStopTimer); mediaStopTimer = null; }
         releaseAudioSession();
         pendingVibe = null;
@@ -1290,7 +1574,7 @@
         lastTapAt = now;
         rounds += 1;
         var el = elapsedMs();
-        splits.push(el - lastMark);
+        splits.push(Math.max(0, el - lastMark));
         lastMark = el;
         renderRounds();
         renderSplitInfo();
@@ -1311,6 +1595,7 @@
         if (splits.length) lastMark -= splits.pop();
         renderRounds();
         renderSplitInfo();
+        if (state === 'paused') document.title = fmt(remainingMs) + ' · ' + rounds + 'R';   // 실행 중에는 다음 tick이 맞춘다
         saveProgress();
         if (silent !== true) sfxUndo();
       }
@@ -1324,33 +1609,42 @@
       }
 
       // 화면 전체 탭: 컨트롤(data-nocount) 위가 아니면 라운드 +1
-      var tapPointerId = null;     // 방금 라운드를 올린 터치(마우스 제외). 취소로 끝나면 그 라운드를 되돌린다
-      var tapRounds = 0;           // 그 터치 직후의 라운드 수 (그 사이 다른 조작이 있었으면 되돌리지 않는다)
-      var tapPrevAt = -Infinity;   // 그 터치 전의 lastTapAt
+      // 다른 손가락·손바닥이 화면에 닿아 있어도(첫 터치가 아니어도) 센다. 동시에 닿은 여러 손가락은 디바운스로 한 번만 센다
+      // 라운드를 올린 뒤 아직 화면에 닿아 있는 터치들(마우스 제외), 오래된 것부터.
+      // { id, rounds: 그 터치 직후의 라운드 수, prevAt: 그 터치 전의 lastTapAt, cancelled: 취소됨 }. 취소로 끝나면 그 라운드를 되돌린다
+      var taps = [];
+      function tapIndex(id) { for (var i = taps.length - 1; i >= 0; i--) { if (taps[i].id === id) return i; } return -1; }
       document.addEventListener('pointerdown', function (e) {
         if (state !== 'running') return;
-        if (!e.isPrimary) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;   // 우클릭·휠클릭은 세지 않는다
         if (e.target && e.target.closest && e.target.closest('[data-nocount]')) return;
         var before = rounds;
         var prevAt = lastTapAt;
         addRound(performance.now());
         if (rounds > before && e.pointerType !== 'mouse') {
-          tapPointerId = e.pointerId;
-          tapRounds = rounds;
-          tapPrevAt = prevAt;
+          taps.push({ id: e.pointerId, rounds: rounds, prevAt: prevAt, cancelled: false });
         }
       }, { passive: true });
       document.addEventListener('pointerup', function (e) {
-        if (e.pointerId === tapPointerId) tapPointerId = null;
+        var i = tapIndex(e.pointerId);
+        if (i >= 0) taps.splice(i, 1);
       }, { passive: true });
       // 시스템 제스처 등으로 터치가 취소되면(pointercancel) 그 터치로 올라간 라운드를 소리 없이 되돌린다
       document.addEventListener('pointercancel', function (e) {
-        if (e.pointerId !== tapPointerId) return;
-        tapPointerId = null;
-        if (rounds !== tapRounds) return;
-        undoRound(true);
-        if (rounds === tapRounds - 1) lastTapAt = tapPrevAt;   // 되돌린 탭이 다음 탭의 디바운스를 막지 않게
+        var i = tapIndex(e.pointerId);
+        if (i < 0) return;
+        taps[i].cancelled = true;
+        // 가장 최근에 센 터치부터, 취소된 것만 차례로 되돌린다 (그 사이 다른 조작이 있었으면 되돌리지 않는다)
+        while (taps.length && taps[taps.length - 1].cancelled) {
+          var t = taps.pop();
+          if (rounds !== t.rounds) { taps = []; return; }
+          if (state === 'done') {   // 종료 직전의 터치가 종료 뒤에 취소된 경우: 방금 저장한 기록에서 뺀다
+            if (currentRecord()) setRounds(rounds - 1);
+            continue;
+          }
+          undoRound(true);
+          if (rounds === t.rounds - 1) lastTapAt = t.prevAt;   // 되돌린 탭이 다음 탭의 디바운스를 막지 않게
+        }
       }, { passive: true });
 
       // ---------- 버튼 ----------
@@ -1364,6 +1658,21 @@
         else if (state === 'paused') resume();
       });
       minusBtn.addEventListener('click', undoRound);
+
+      // 연속 탭 보호: 캡처 단계에서 클릭을 버린다
+      //  · 운동이 끝난 직후의 결과 화면 클릭 → 종료 순간의 늦은 탭이 결과 카드의 −/+ 등을 누르지 않게
+      //  · 시작·일시정지·시트 버튼을 누른 직후의 시작·일시정지·이어하기 버튼 클릭 → 시작이 바로 취소되거나
+      //    일시정지가 바로 풀리지 않게, 시트의 '확인'이나 시작 버튼을 두 번 누른 두 번째 탭이 그 자리에 나타난 버튼을 누르지 않게
+      var lastBtnClickAt = -Infinity;
+      document.addEventListener('click', function (e) {
+        var now = performance.now();
+        if (state === 'done' && now < doneGuardUntil) { e.preventDefault(); e.stopPropagation(); return; }
+        var b = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!b) return;
+        var guarded = (b === startBtn || b === pauseBtn || b.id === 'resumeYes' || b.id === 'resumeNo');
+        if (guarded && now - lastBtnClickAt < BTN_GUARD_MS) { e.preventDefault(); e.stopPropagation(); return; }
+        if (guarded || b.closest('.modal')) lastBtnClickAt = now;
+      }, true);
 
       // 리셋: 2초 길게 누르기
       var holdTimer = null;
@@ -1389,6 +1698,18 @@
       resetBtn.addEventListener('pointerleave', holdCancel);
       resetBtn.addEventListener('lostpointercapture', holdCancel);
       resetBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      // 터치로 길게 눌러 리셋한 뒤 손을 뗄 때, 그 자리에 나타난 시작 버튼이 눌리지 않게 이 터치의 클릭을 막는다
+      // (포인터 이벤트는 그대로 오므로 길게 누르기는 동작한다. 이 버튼에는 클릭 동작이 없다)
+      resetBtn.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+      // 키보드: 포커스한 리셋·새 운동 버튼에서 Enter·Space를 2초 누르고 있으면 리셋 (실행 중의 Space는 라운드 +1로 둔다)
+      resetBtn.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.code !== 'Space') return;
+        if (state !== 'done' && state !== 'paused') return;
+        e.preventDefault();
+        if (!e.repeat) holdStart(e);
+      });
+      resetBtn.addEventListener('keyup', holdCancel);
+      resetBtn.addEventListener('blur', holdCancel);
 
       // ---------- 설정 ----------
       function applyMinutes(v) {
@@ -1420,10 +1741,14 @@
         settingsEl.hidden = false;
       });
       $('closeSettings').addEventListener('click', closeSettings);
+      // 배경을 눌렀다 뗀 경우에만 닫는다 (시트 안에서 글자를 끌어 선택하다 배경 위에서 놓아도 닫히지 않게)
+      var settingsDownOnBackdrop = false;
+      settingsEl.addEventListener('pointerdown', function (e) { settingsDownOnBackdrop = (e.target === settingsEl); });
       settingsEl.addEventListener('click', function (e) {
-        if (e.target === settingsEl) closeSettings();
+        if (e.target === settingsEl && settingsDownOnBackdrop) closeSettings();
       });
       minutesInput.addEventListener('change', function () { applyMinutes(minutesInput.value); });
+      minutesInput.addEventListener('wheel', function () { if (document.activeElement === minutesInput) minutesInput.blur(); }, { passive: true });
       $('minMinus').addEventListener('click', function () { applyMinutes(minutes - 1); });
       $('minPlus').addEventListener('click', function () { applyMinutes(minutes + 1); });
       presetsEl.addEventListener('click', function (e) {
@@ -1434,13 +1759,16 @@
       // ---------- 기록 ----------
       var lastSaveOk = true;
       function addRecord(r, endedAt) {
-        loadRecords();   // 다른 탭/창에서 바뀐 내용을 덮어쓰지 않도록 먼저 다시 읽는다
+        // 다른 탭/창에서 바뀐 내용을 덮어쓰지 않도록 먼저 다시 읽는다.
+        // 단, 저장 실패로 메모리에만 있는 기록이 있으면 그것을 잃지 않도록 그대로 둔다
+        if (!recordsUnsaved) loadRecords();
         var id = Date.now();
         while (records.some(function (x) { return x.id === id; })) id += 1;
         var when = (typeof endedAt === 'number' && isFinite(endedAt) && endedAt <= Date.now()) ? endedAt : Date.now();
         var rec = { id: id, date: new Date(when).toISOString(), minutes: runMinutes, rounds: r, reps: 0, splits: splits.slice() };
         records.unshift(rec);
         lastSaveOk = saveRecords();
+        if (!lastSaveOk) unsavedIds[rec.id] = true;
         askPersist();
         return rec.id;
       }
@@ -1528,6 +1856,10 @@
       }
       function bindStepper(input, minusBtnEl, plusBtnEl, setter, getter) {
         input.addEventListener('change', function () { setter(input.value); });
+        // 탭한 위치와 상관없이 기존 값을 덮어쓰도록 전체 선택 (0 앞에 커서가 놓여 7을 치면 70이 되는 것을 막는다)
+        input.addEventListener('focus', function () { setTimeout(function () { try { input.select(); } catch (e) {} }, 0); });
+        // PC: 포커스된 칸 위에서 휠을 굴리면 값이 바뀌지 않게 포커스를 뺀다 (입력한 값은 이미 반영되어 있다)
+        input.addEventListener('wheel', function () { if (document.activeElement === input) input.blur(); }, { passive: true });
         input.addEventListener('input', function () {
           var v = parseInt(input.value, 10);
           if (!isNaN(v)) setter(v);
@@ -1603,16 +1935,19 @@
         del.className = 'del';
         del.textContent = '×';
         del.setAttribute('aria-label', '기록 삭제');
+        var armedAt = 0;   // '삭제?'로 바뀐 시각 (손가락이 튀어 바로 이어진 두 번째 탭은 무시)
         del.addEventListener('click', function (e) {
           e.stopPropagation();
           if (!del.classList.contains('confirm')) {
             del.classList.add('confirm');
             del.textContent = '삭제?';
+            armedAt = performance.now();
             setTimeout(function () {
               if (del.isConnected) { del.classList.remove('confirm'); del.textContent = '×'; }
             }, 3000);
             return;
           }
+          if (performance.now() - armedAt < BTN_GUARD_MS) return;
           records = records.filter(function (r) { return r.id !== id; });
           delete openIds[id];
           if (id === currentRecordId) { currentRecordId = null; savePending(null); showResultCard(); }
@@ -1670,8 +2005,7 @@
         row.li.classList.toggle('best', isBest);
         if (isBest) {
           row.star = document.createElement('div');
-          row.star.style.fontSize = '0.75rem';
-          row.star.style.color = 'var(--amber)';
+          row.star.className = 'star';
           row.star.textContent = '★ 최고 기록' + (rec.minutes && rec.minutes !== 20 ? ' (' + rec.minutes + '분)' : '');
           row.left.insertBefore(row.star, row.when.nextSibling);
         } else {
@@ -1750,7 +2084,7 @@
         try { data = JSON.parse(text); } catch (e) { return { error: 'JSON 형식이 아닙니다.' }; }
         var list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : null);
         if (!list) return { error: '기록 목록(records)을 찾을 수 없습니다.' };
-        loadRecords();
+        if (!recordsUnsaved) loadRecords();   // 저장 실패로 메모리에만 있는 기록은 잃지 않게 그대로 둔다
         function num(v) { return (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN; }
         var have = {};
         records.forEach(function (r) { have[r.id] = true; });
@@ -1816,13 +2150,24 @@
         }
         return Promise.resolve(fallback());
       }
+      var ioPrefill = '';   // 내보내기로 채워 둔 그대로의 텍스트 (그 상태에서 붙여넣으면 덧붙이지 않고 통째로 바꾼다)
       $('ioBtn').addEventListener('click', function () {
-        ioText.value = exportJSON();
+        ioText.value = records.length ? exportJSON() : '';   // 기록이 없으면 빈 칸: 백업을 바로 붙여넣을 수 있게
+        ioPrefill = ioText.value;
         ioStatus.textContent = records.length ? records.length + '개 기록이 담겨 있습니다.' : '아직 기록이 없습니다. 붙여넣고 가져오기를 누르면 됩니다.';
         ioModal.hidden = false;
       });
+      // 새 기기에서 백업을 붙여넣을 때, 이 기기의 내보내기 텍스트 뒤에 덧붙어 가져오기가 실패하지 않게 한다
+      ioText.addEventListener('paste', function (e) {
+        if (!ioPrefill || ioText.value !== ioPrefill) return;
+        var t = e.clipboardData && e.clipboardData.getData('text');
+        if (!t) return;
+        e.preventDefault();
+        ioText.value = t;
+      });
       $('ioCopy').addEventListener('click', function () {
         var text = ioText.value;
+        if (!text) { ioStatus.textContent = '복사할 기록이 없습니다.'; return; }
         copyText(text).then(function (ok) {
           ioStatus.textContent = ok ? '복사했습니다. 메모 앱 등에 붙여넣어 보관하세요.' : '자동 복사가 막혔습니다. 텍스트를 길게 눌러 직접 복사하세요.';
           if (ok) showToast('복사됨');
@@ -1835,12 +2180,28 @@
         ioStatus.textContent = r.added + '개 가져옴' + (r.skipped ? ' · 이미 있는 기록 ' + r.skipped + '개 건너뜀' : '') + (r.bad ? ' · 형식 오류 ' + r.bad + '개 무시' : '') + (r.dropped ? ' · 저장 한도(' + MAX_RECORDS + '개) 초과 ' + r.dropped + '개 제외' : '') + (r.saved ? '' : ' · 저장 실패(저장소 사용 불가)');
         if (r.added) showToast(r.added + '개 기록을 가져왔습니다');
         ioText.value = exportJSON();
+        ioPrefill = ioText.value;
       });
       $('ioClose').addEventListener('click', function () { ioModal.hidden = true; });
-      ioModal.addEventListener('click', function (e) { if (e.target === ioModal) ioModal.hidden = true; });
+      var ioDownOnBackdrop = false;   // 배경을 눌렀다 뗀 경우에만 닫는다 (글자를 끌어 선택하다 배경에서 놓아도 닫히지 않게)
+      ioModal.addEventListener('pointerdown', function (e) { ioDownOnBackdrop = (e.target === ioModal); });
+      ioModal.addEventListener('click', function (e) { if (e.target === ioModal && ioDownOnBackdrop) ioModal.hidden = true; });
 
       // ---------- 이어하기 모달 ----------
       var pendingProgress = null;
+      var modalSavedAt = null;   // 질문을 띄울 때 보여 준 진행 상태의 저장 시각 (그 뒤 다시 저장됐으면 다른 창에서 진행 중인 운동)
+      // 진행 중이던 운동(이 기기의 다른 창이나 닫힌 창이 남긴 것)을 이어서 할지 묻는다
+      function showResumeModal(p) {
+        withdrawUpdateToast();   // 떠 있던 '새 버전' 안내가 '이어서 하기' 버튼을 가리지 않게 거두고, 질문이 닫힌 뒤 다시 안내한다
+        pendingProgress = p;
+        modalSavedAt = p.savedAt;
+        $('resumeInfo').textContent = describeProgress(p);
+        resumeModal.hidden = false;
+      }
+      // 질문 때문에 미뤄 둔 '새 버전' 안내를 질문이 닫힌 뒤 띄운다
+      function offerDeferredUpdate() {
+        if (updateReady && state === 'idle') { updateReady = false; offerUpdate(); }
+      }
       $('resumeYes').addEventListener('click', function () {
         var shown = pendingProgress;
         pendingProgress = null;
@@ -1860,7 +2221,8 @@
         resumeModal.hidden = true;
         var fresh = loadProgress();
         // 다른 창이 그 사이 다시 저장했다면(진행 중) 지우지 않는다
-        if (!fresh || !shown || fresh.savedAt === shown.savedAt) clearProgress();
+        if (!fresh || !shown || fresh.savedAt === modalSavedAt) clearProgress();
+        offerDeferredUpdate();
       });
       // 다른 창(탭·설치 앱)이 같은 운동을 이어받거나 끝내면 이 창은 물러난다
       window.addEventListener('storage', function (e) {
@@ -1882,7 +2244,7 @@
             showToast(p ? '다른 창에서 이 운동을 이어받았습니다.' : '다른 창에서 이 운동을 끝냈습니다.', 5000);
           }
         } else if (!resumeModal.hidden) {
-          if (!p) { pendingProgress = null; resumeModal.hidden = true; }
+          if (!p) { pendingProgress = null; resumeModal.hidden = true; offerDeferredUpdate(); }
           else { pendingProgress = p; $('resumeInfo').textContent = describeProgress(p); }
         }
       });
@@ -2092,6 +2454,8 @@
       }
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState !== 'visible') return;
+        // 이어하기 질문이 열린 채 돌아왔으면 남은 시간 문구를 지금 시각 기준으로 다시 쓴다
+        if (!resumeModal.hidden && pendingProgress) $('resumeInfo').textContent = describeProgress(pendingProgress);
         // 완료 화면인 채로 60분 넘게 지나 돌아왔으면 대기 화면으로 되돌린다 (기록은 목록에 남아 있다)
         if (state === 'done' && Date.now() - doneAt > PENDING_MAX_AGE_MS) { reset(); return; }
         if (state === 'running') {
@@ -2104,6 +2468,11 @@
           scheduleWakeRelease(PAUSE_WAKE_GRACE_MS);   // requestWakeLock()이 지운 해제 타이머를 다시 건다
         } else if (state === 'countdown') {
           requestWakeLock();
+        }
+        // 완료 화면: 앱을 잠깐 전환했다 돌아와도 횟수를 적는 3분 동안은 화면 켜짐을 다시 요청한다
+        if (state === 'done' && doneWakeUntil > Date.now()) {
+          requestWakeLock();
+          scheduleWakeRelease(doneWakeUntil - Date.now());   // requestWakeLock()이 지운 해제 타이머를 다시 건다
         }
         if (state === 'done' && pendingVibe) {
           if (vibrate(pendingVibe)) pendingVibe = null;
@@ -2128,12 +2497,20 @@
       // 다른 탭/창에서 기록이 바뀌면 바로 반영
       window.addEventListener('storage', function (e) {
         if (e.key !== KEY_REC) return;
+        // 저장에 실패해 이 창에만 있는 새 기록은 다시 읽은 목록에 합쳐 지키고, 다시 저장해 본다
+        // (메모리 목록 전체를 합치면 다른 창에서 지운 기록이 되살아나므로 그 기록만 합친다)
+        var keep = recordsUnsaved ? records.filter(function (r) { return unsavedIds[r.id]; }) : [];
         loadRecords();
+        if (keep.length) {
+          records = keep.concat(records.filter(function (r) { return !unsavedIds[r.id]; }));
+          records.sort(function (a, b) { return (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0); });
+          saveRecords();
+        }
         renderHistory();
         if (state === 'done') {
           // 결과 카드의 기록이 다른 탭에서 바뀌었으면 큰 숫자·카드도 그 값으로 맞춘다
           var cur = currentRecord();
-          if (cur) { rounds = cur.rounds; renderRounds(); }
+          if (cur) { rounds = cur.rounds; renderRounds(); document.title = '완료 ' + rounds + 'R · Cindy AMRAP'; }
           showResultCard();
         }
       });
@@ -2146,15 +2523,27 @@
       document.addEventListener('keydown', function (e) {
         if (e.defaultPrevented) return;   // 설정 창 등 다른 핸들러가 이미 처리한 키
         var tag = (e.target && e.target.tagName) || '';
+        // Esc: 설정·내보내기 시트를 닫는다 (이어하기 질문은 둘 중 하나를 골라야 하므로 그대로 둔다)
+        if (e.key === 'Escape' && !settingsEl.hidden) { closeSettings(); return; }
+        if (e.key === 'Escape' && !ioModal.hidden) { ioModal.hidden = true; return; }
         if (tag === 'INPUT') return;
         if (modalOpen()) return;
         // 기록 목록의 버튼(수정 스테퍼·삭제)에 포커스가 있으면 Enter/Space는 그 버튼을 누르는 데 쓴다
-        if (tag === 'BUTTON' && e.target.closest('#historyList')) return;
-        if (e.code === 'Space') { e.preventDefault(); if (state === 'running') addRound(performance.now()); }
+        // 단, Enter를 누르고 있어 생기는 자동 반복으로 거듭 눌리지는 않게 한다 (삭제 두 번 누름·스테퍼 연타 방지)
+        if (tag === 'BUTTON' && e.target.closest('#historyList')) { if (e.repeat && e.key === 'Enter') e.preventDefault(); return; }
+        // 키를 누르고 있어 생기는 자동 반복은 무시한다 (한 번 누름 = 한 번 동작). 반복된 키가 포커스된 버튼을 거듭 누르지도 않게 한다
+        if (e.repeat) { if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Backspace') e.preventDefault(); return; }
+        if (e.code === 'Space') {
+          // 대기·완료 화면에서는 포커스된 버튼(시작·스테퍼 등)을 Space로 누를 수 있게 둔다
+          if (tag === 'BUTTON' && (state === 'idle' || state === 'done')) return;
+          e.preventDefault();
+          if (state === 'running') addRound(performance.now());
+        }
         // preventDefault: 포커스가 남아 있는 버튼(취소·내보내기 등)이 같은 Enter로 눌리지 않게 한다
         else if (e.key === 'Enter' && state === 'idle') { e.preventDefault(); beginCountdown(); }
         else if (e.key === 'Escape' && state === 'countdown') cancelCountdown();
-        else if (e.key === 'p' || e.key === 'P') pauseBtn.click();
+        // P: 한글 자판(ㅔ)에서도 동작하고, Ctrl·Cmd+P(인쇄) 같은 조합키에는 반응하지 않는다
+        else if ((e.key === 'p' || e.key === 'P' || e.code === 'KeyP') && !e.ctrlKey && !e.metaKey && !e.altKey) pauseBtn.click();
         else if (e.key === 'Backspace') undoRound();
       });
 
@@ -2165,12 +2554,25 @@
       var updateChecking = false;                 // 확인 요청이 진행 중인지 (겹쳐서 받지 않는다)
       var updateToastShown = false;
       var updateReady = false;
+      // 떠 있는 '새 버전' 안내(탭 = 새로고침)를 거두고, 나중에 다시 안내하도록 표시해 둔다
+      function withdrawUpdateToast() {
+        if (!toastAction) return;
+        if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+        toastEl.hidden = true;
+        toastAction = null;
+        updateToastShown = false;
+        updateReady = true;
+      }
       function offerUpdate() {
         if (updateToastShown) return;
-        if (state !== 'idle' && state !== 'done') { updateReady = true; return; }   // 운동이 끝난 뒤에 안내
+        // 운동이 끝난 뒤에 안내. 이어하기 질문이 떠 있으면 '이어서 하기' 버튼을 가리지 않게 질문이 닫힌 뒤에 안내
+        if ((state !== 'idle' && state !== 'done') || !resumeModal.hidden) { updateReady = true; return; }
         updateToastShown = true;
         showToast('새 버전이 준비되었습니다. 여기를 누르면 바로 적용됩니다.', 8000, function () { location.reload(); });
       }
+      // 이 창이 처음 확인할 때 캐시에 있던 본문 = 이 창이 띄운 버전.
+      // 다른 창이 먼저 캐시를 새 버전으로 바꿔 두어도, 이 창이 옛 버전이면 안내하기 위해 기억한다
+      var loadedHtml = null;
       // 서비스워커는 index.html을 캐시 우선으로 주므로, 페이지가 직접 서버 최신본과 비교해 캐시를 갱신하고 안내한다
       function checkForUpdate() {
         if (updateChecking || !('caches' in window) || !/^https?:$/.test(location.protocol)) return;
@@ -2181,8 +2583,13 @@
           fetch('index.html?fresh=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; })
         ]).then(function (pair) {
           var cached = pair[0], fresh = pair[1];
+          if (loadedHtml === null) loadedHtml = cached;
           if (fresh) lastUpdateCheck = Date.now();
-          if (!fresh || cached === fresh) return;
+          if (!fresh) return;
+          if (cached === fresh) {
+            if (loadedHtml !== null && fresh !== loadedHtml) offerUpdate();   // 다른 창이 이미 캐시를 바꿔 둔 경우
+            return;
+          }
           return caches.open(SW_CACHE).then(function (c) {
             return c.put(key, new Response(fresh, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
           }).then(function () {
@@ -2230,11 +2637,9 @@
       if (prog) {
         // 실행 중이던 운동: 이어서 할지 묻는다 (오디오 해제를 위해 버튼 제스처가 필요)
         try {
-          pendingProgress = prog;
-          $('resumeInfo').textContent = describeProgress(prog);
+          showResumeModal(prog);
           renderRounds();
           setState('idle');
-          resumeModal.hidden = false;
         } catch (e) {
           pendingProgress = null;
           resumeModal.hidden = true;
