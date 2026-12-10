@@ -1245,6 +1245,14 @@
         resetLabel.textContent = (next === 'done') ? '새 운동' : '리셋';
         startBtn.textContent = (next === 'countdown') ? '취소' : '시작';
         renderSplitInfo();
+        // '새 버전' 안내(탭 = 새로고침)가 떠 있는 채로 운동이 시작되면 거두고, 운동이 끝난 뒤 다시 안내한다
+        if (toastAction && next !== 'idle' && next !== 'done') {
+          if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+          toastEl.hidden = true;
+          toastAction = null;
+          updateToastShown = false;
+          updateReady = true;
+        }
         if (updateReady && (next === 'idle' || next === 'done')) { updateReady = false; offerUpdate(); }
         switch (next) {
           case 'idle':
@@ -2070,6 +2078,10 @@
         $('resumeInfo').textContent = describeProgress(p);
         resumeModal.hidden = false;
       }
+      // 질문 때문에 미뤄 둔 '새 버전' 안내를 질문이 닫힌 뒤 띄운다
+      function offerDeferredUpdate() {
+        if (updateReady && state === 'idle') { updateReady = false; offerUpdate(); }
+      }
       $('resumeYes').addEventListener('click', function () {
         var shown = pendingProgress;
         pendingProgress = null;
@@ -2090,6 +2102,7 @@
         var fresh = loadProgress();
         // 다른 창이 그 사이 다시 저장했다면(진행 중) 지우지 않는다
         if (!fresh || !shown || fresh.savedAt === modalSavedAt) clearProgress();
+        offerDeferredUpdate();
       });
       // 다른 창(탭·설치 앱)이 같은 운동을 이어받거나 끝내면 이 창은 물러난다
       window.addEventListener('storage', function (e) {
@@ -2111,7 +2124,7 @@
             showToast(p ? '다른 창에서 이 운동을 이어받았습니다.' : '다른 창에서 이 운동을 끝냈습니다.', 5000);
           }
         } else if (!resumeModal.hidden) {
-          if (!p) { pendingProgress = null; resumeModal.hidden = true; }
+          if (!p) { pendingProgress = null; resumeModal.hidden = true; offerDeferredUpdate(); }
           else { pendingProgress = p; $('resumeInfo').textContent = describeProgress(p); }
         }
       });
@@ -2398,10 +2411,14 @@
       var updateReady = false;
       function offerUpdate() {
         if (updateToastShown) return;
-        if (state !== 'idle' && state !== 'done') { updateReady = true; return; }   // 운동이 끝난 뒤에 안내
+        // 운동이 끝난 뒤에 안내. 이어하기 질문이 떠 있으면 '이어서 하기' 버튼을 가리지 않게 질문이 닫힌 뒤에 안내
+        if ((state !== 'idle' && state !== 'done') || !resumeModal.hidden) { updateReady = true; return; }
         updateToastShown = true;
         showToast('새 버전이 준비되었습니다. 여기를 누르면 바로 적용됩니다.', 8000, function () { location.reload(); });
       }
+      // 이 창이 처음 확인할 때 캐시에 있던 본문 = 이 창이 띄운 버전.
+      // 다른 창이 먼저 캐시를 새 버전으로 바꿔 두어도, 이 창이 옛 버전이면 안내하기 위해 기억한다
+      var loadedHtml = null;
       // 서비스워커는 index.html을 캐시 우선으로 주므로, 페이지가 직접 서버 최신본과 비교해 캐시를 갱신하고 안내한다
       function checkForUpdate() {
         if (updateChecking || !('caches' in window) || !/^https?:$/.test(location.protocol)) return;
@@ -2412,8 +2429,13 @@
           fetch('index.html?fresh=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; })
         ]).then(function (pair) {
           var cached = pair[0], fresh = pair[1];
+          if (loadedHtml === null) loadedHtml = cached;
           if (fresh) lastUpdateCheck = Date.now();
-          if (!fresh || cached === fresh) return;
+          if (!fresh) return;
+          if (cached === fresh) {
+            if (loadedHtml !== null && fresh !== loadedHtml) offerUpdate();   // 다른 창이 이미 캐시를 바꿔 둔 경우
+            return;
+          }
           return caches.open(SW_CACHE).then(function (c) {
             return c.put(key, new Response(fresh, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
           }).then(function () {
