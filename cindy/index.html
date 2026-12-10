@@ -1568,6 +1568,7 @@
         if (splits.length) lastMark -= splits.pop();
         renderRounds();
         renderSplitInfo();
+        if (state === 'paused') document.title = fmt(remainingMs) + ' · ' + rounds + 'R';   // 실행 중에는 다음 tick이 맞춘다
         saveProgress();
         if (silent !== true) sfxUndo();
       }
