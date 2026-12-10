@@ -1032,6 +1032,8 @@
       var DONE_WAKE_GRACE_MS = 3 * 60 * 1000;
       var PAUSE_WAKE_GRACE_MS = 10 * 60 * 1000;   // 일시정지 중 화면을 켜 두는 시간
       var PENDING_MAX_AGE_MS = 60 * 60 * 1000;    // 완료 화면은 종료 시각에서 60분까지만 유지·복원
+      var BTN_GUARD_MS = 400;     // 버튼을 누른 직후 이 시간 안의 시작·일시정지·이어하기 클릭은 더블탭으로 보고 무시
+      var DONE_TAP_GUARD_MS = 1000;   // 운동이 끝난 직후 이 시간 동안은 결과 화면의 클릭을 무시 (종료 순간의 늦은 탭)
 
       // ---------- 상태 ----------
       var state = 'idle';          // idle | countdown | running | paused | done
@@ -1072,6 +1074,7 @@
       var records = [];
       var currentRecordId = null;
       var doneAt = 0;              // 완료 화면의 기준 시각: 화면이 뜬 때(복원한 경우는 기록의 종료 시각)
+      var doneGuardUntil = 0;      // performance.now() 기준: 이 시각까지는 결과 화면의 클릭을 무시한다
 
       // ---------- 저장소 ----------
       function loadMinutes() {
@@ -1379,7 +1382,7 @@
         splits = Array.isArray(prog.splits) ? prog.splits.filter(function (n) { return typeof n === 'number' && isFinite(n); }) : [];
         lastMark = typeof prog.lastMark === 'number' ? prog.lastMark : 0;
         lastSec = null;
-        lastTapAt = -Infinity;
+        lastTapAt = performance.now();   // '이어서 하기'를 두 번 눌렀을 때 두 번째 탭이 라운드로 세어지지 않게
         currentRecordId = null;
         savePending(null);
         ensureAudio();
@@ -1476,11 +1479,13 @@
         currentRecordId = addRecord(rounds, endAt);
         savePending(currentRecordId);
         doneAt = Date.now();
+        doneGuardUntil = performance.now() + DONE_TAP_GUARD_MS;
         clearProgress();
         // 종료음(약 2.7초)이 다 울린 뒤 오디오 세션을 놓아 준다 (멈췄던 음악이 다시 켜지도록)
         if (mediaStopTimer) clearTimeout(mediaStopTimer);
         mediaStopTimer = setTimeout(function () { mediaStopTimer = null; if (state === 'done') releaseAudioSession(); }, 4000);
         showResultCard();
+        holdCancel();   // 실행 중에 시작한 '리셋' 길게 누르기가 완료 화면의 '새 운동'으로 이어지지 않게
         setState('done');
         renderHistory();
         if (!vibrate([400, 120, 400, 120, 800])) pendingVibe = [400, 120, 400, 120, 800];
@@ -1554,12 +1559,12 @@
       }
 
       // 화면 전체 탭: 컨트롤(data-nocount) 위가 아니면 라운드 +1
+      // 다른 손가락·손바닥이 화면에 닿아 있어도(첫 터치가 아니어도) 센다. 동시에 닿은 여러 손가락은 디바운스로 한 번만 센다
       var tapPointerId = null;     // 방금 라운드를 올린 터치(마우스 제외). 취소로 끝나면 그 라운드를 되돌린다
       var tapRounds = 0;           // 그 터치 직후의 라운드 수 (그 사이 다른 조작이 있었으면 되돌리지 않는다)
       var tapPrevAt = -Infinity;   // 그 터치 전의 lastTapAt
       document.addEventListener('pointerdown', function (e) {
         if (state !== 'running') return;
-        if (!e.isPrimary) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;   // 우클릭·휠클릭은 세지 않는다
         if (e.target && e.target.closest && e.target.closest('[data-nocount]')) return;
         var before = rounds;
@@ -1579,6 +1584,10 @@
         if (e.pointerId !== tapPointerId) return;
         tapPointerId = null;
         if (rounds !== tapRounds) return;
+        if (state === 'done') {   // 종료 직전의 터치가 종료 뒤에 취소된 경우: 방금 저장한 기록에서 뺀다
+          if (currentRecord()) setRounds(rounds - 1);
+          return;
+        }
         undoRound(true);
         if (rounds === tapRounds - 1) lastTapAt = tapPrevAt;   // 되돌린 탭이 다음 탭의 디바운스를 막지 않게
       }, { passive: true });
@@ -1594,6 +1603,21 @@
         else if (state === 'paused') resume();
       });
       minusBtn.addEventListener('click', undoRound);
+
+      // 연속 탭 보호: 캡처 단계에서 클릭을 버린다
+      //  · 운동이 끝난 직후의 결과 화면 클릭 → 종료 순간의 늦은 탭이 결과 카드의 −/+ 등을 누르지 않게
+      //  · 시작·일시정지·시트 버튼을 누른 직후의 시작·일시정지·이어하기 버튼 클릭 → 시작이 바로 취소되거나
+      //    일시정지가 바로 풀리지 않게, 시트의 '확인'이나 시작 버튼을 두 번 누른 두 번째 탭이 그 자리에 나타난 버튼을 누르지 않게
+      var lastBtnClickAt = -Infinity;
+      document.addEventListener('click', function (e) {
+        var now = performance.now();
+        if (state === 'done' && now < doneGuardUntil) { e.preventDefault(); e.stopPropagation(); return; }
+        var b = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!b) return;
+        var guarded = (b === startBtn || b === pauseBtn || b.id === 'resumeYes' || b.id === 'resumeNo');
+        if (guarded && now - lastBtnClickAt < BTN_GUARD_MS) { e.preventDefault(); e.stopPropagation(); return; }
+        if (guarded || b.closest('.modal')) lastBtnClickAt = now;
+      }, true);
 
       // 리셋: 2초 길게 누르기
       var holdTimer = null;
@@ -1619,6 +1643,9 @@
       resetBtn.addEventListener('pointerleave', holdCancel);
       resetBtn.addEventListener('lostpointercapture', holdCancel);
       resetBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      // 터치로 길게 눌러 리셋한 뒤 손을 뗄 때, 그 자리에 나타난 시작 버튼이 눌리지 않게 이 터치의 클릭을 막는다
+      // (포인터 이벤트는 그대로 오므로 길게 누르기는 동작한다. 이 버튼에는 클릭 동작이 없다)
+      resetBtn.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
 
       // ---------- 설정 ----------
       function applyMinutes(v) {
@@ -1758,6 +1785,8 @@
       }
       function bindStepper(input, minusBtnEl, plusBtnEl, setter, getter) {
         input.addEventListener('change', function () { setter(input.value); });
+        // 탭한 위치와 상관없이 기존 값을 덮어쓰도록 전체 선택 (0 앞에 커서가 놓여 7을 치면 70이 되는 것을 막는다)
+        input.addEventListener('focus', function () { setTimeout(function () { try { input.select(); } catch (e) {} }, 0); });
         input.addEventListener('input', function () {
           var v = parseInt(input.value, 10);
           if (!isNaN(v)) setter(v);
@@ -1833,16 +1862,19 @@
         del.className = 'del';
         del.textContent = '×';
         del.setAttribute('aria-label', '기록 삭제');
+        var armedAt = 0;   // '삭제?'로 바뀐 시각 (손가락이 튀어 바로 이어진 두 번째 탭은 무시)
         del.addEventListener('click', function (e) {
           e.stopPropagation();
           if (!del.classList.contains('confirm')) {
             del.classList.add('confirm');
             del.textContent = '삭제?';
+            armedAt = performance.now();
             setTimeout(function () {
               if (del.isConnected) { del.classList.remove('confirm'); del.textContent = '×'; }
             }, 3000);
             return;
           }
+          if (performance.now() - armedAt < BTN_GUARD_MS) return;
           records = records.filter(function (r) { return r.id !== id; });
           delete openIds[id];
           if (id === currentRecordId) { currentRecordId = null; savePending(null); showResultCard(); }
