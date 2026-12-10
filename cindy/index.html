@@ -1259,6 +1259,7 @@
             break;
           case 'paused':
             hintEl.textContent = '재개하려면 오른쪽 위 버튼을 누르세요';
+            document.title = fmt(remainingMs) + ' · ' + rounds + 'R';
             break;
           case 'done':
             document.title = '완료 ' + rounds + 'R · Cindy AMRAP';
@@ -1296,9 +1297,18 @@
         if (tickId !== null) { clearInterval(tickId); tickId = null; }
       }
 
+      // 다른 창(또는 닫힌 창)이 남긴 진행 중인 운동이 있으면 덮어쓰지 않고, 앱을 열 때와 같은 질문을 띄운다
+      function askAboutOther() {
+        var p = loadProgress();
+        if (!p || p.owner === INSTANCE) return false;
+        showResumeModal(p);
+        return true;
+      }
+
       // 시작 버튼 → 3·2·1 카운트다운 → start()
       function beginCountdown() {
         if (state !== 'idle' || modalOpen()) return;
+        if (askAboutOther()) return;
         settingsEl.hidden = true;
         var ctx = ensureAudio();
         unlockMedia();
@@ -1395,6 +1405,7 @@
 
       function start() {
         if (state !== 'idle' && state !== 'countdown') return;
+        if (askAboutOther()) { cancelCountdown(); return; }   // 카운트다운 중에 다른 창이 운동을 시작한 경우
         settingsEl.hidden = true;
         ensureAudio();
         runMinutes = minutes;
@@ -1468,6 +1479,9 @@
         scheduleWakeRelease(DONE_WAKE_GRACE_MS);
       }
       function reset() {
+        // 이 창이 진행 중인 운동의 주인일 때만 저장된 진행 상태를 지운다
+        // (완료·대기 화면인 다른 창의 '새 운동'이나 60분 자동 정리가 실행 중인 창의 운동을 날리지 않게)
+        var owned = (state === 'running' || state === 'paused');
         stopTicking();
         cancelCues();
         totalMs = minutes * 60000;
@@ -1476,9 +1490,10 @@
         splits = [];
         lastMark = 0;
         lastSec = null;
+        var pend = loadPending();
+        if (pend === null || pend === currentRecordId) savePending(null);   // 다른 창이 방금 끝낸 기록의 완료 화면 표시는 남긴다
         currentRecordId = null;
-        savePending(null);
-        clearProgress();
+        if (owned) clearProgress();
         if (mediaStopTimer) { clearTimeout(mediaStopTimer); mediaStopTimer = null; }
         releaseAudioSession();
         pendingVibe = null;
@@ -2047,6 +2062,14 @@
 
       // ---------- 이어하기 모달 ----------
       var pendingProgress = null;
+      var modalSavedAt = null;   // 질문을 띄울 때 보여 준 진행 상태의 저장 시각 (그 뒤 다시 저장됐으면 다른 창에서 진행 중인 운동)
+      // 진행 중이던 운동(이 기기의 다른 창이나 닫힌 창이 남긴 것)을 이어서 할지 묻는다
+      function showResumeModal(p) {
+        pendingProgress = p;
+        modalSavedAt = p.savedAt;
+        $('resumeInfo').textContent = describeProgress(p);
+        resumeModal.hidden = false;
+      }
       $('resumeYes').addEventListener('click', function () {
         var shown = pendingProgress;
         pendingProgress = null;
@@ -2066,7 +2089,7 @@
         resumeModal.hidden = true;
         var fresh = loadProgress();
         // 다른 창이 그 사이 다시 저장했다면(진행 중) 지우지 않는다
-        if (!fresh || !shown || fresh.savedAt === shown.savedAt) clearProgress();
+        if (!fresh || !shown || fresh.savedAt === modalSavedAt) clearProgress();
       });
       // 다른 창(탭·설치 앱)이 같은 운동을 이어받거나 끝내면 이 창은 물러난다
       window.addEventListener('storage', function (e) {
@@ -2298,6 +2321,8 @@
       }
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState !== 'visible') return;
+        // 이어하기 질문이 열린 채 돌아왔으면 남은 시간 문구를 지금 시각 기준으로 다시 쓴다
+        if (!resumeModal.hidden && pendingProgress) $('resumeInfo').textContent = describeProgress(pendingProgress);
         // 완료 화면인 채로 60분 넘게 지나 돌아왔으면 대기 화면으로 되돌린다 (기록은 목록에 남아 있다)
         if (state === 'done' && Date.now() - doneAt > PENDING_MAX_AGE_MS) { reset(); return; }
         if (state === 'running') {
@@ -2339,7 +2364,7 @@
         if (state === 'done') {
           // 결과 카드의 기록이 다른 탭에서 바뀌었으면 큰 숫자·카드도 그 값으로 맞춘다
           var cur = currentRecord();
-          if (cur) { rounds = cur.rounds; renderRounds(); }
+          if (cur) { rounds = cur.rounds; renderRounds(); document.title = '완료 ' + rounds + 'R · Cindy AMRAP'; }
           showResultCard();
         }
       });
@@ -2436,11 +2461,9 @@
       if (prog) {
         // 실행 중이던 운동: 이어서 할지 묻는다 (오디오 해제를 위해 버튼 제스처가 필요)
         try {
-          pendingProgress = prog;
-          $('resumeInfo').textContent = describeProgress(prog);
+          showResumeModal(prog);
           renderRounds();
           setState('idle');
-          resumeModal.hidden = false;
         } catch (e) {
           pendingProgress = null;
           resumeModal.hidden = true;
