@@ -359,12 +359,13 @@
     }
     #stats .stat {
       flex: 1 1 30%;
+      overflow-wrap: normal;   /* 아주 좁은 화면에서도 '1:08'·'라운드 평균'이 글자 단위로 쪼개지지 않게 (안 들어가면 칸이 다음 줄로) */
       background: rgba(255, 255, 255, 0.05);
       border-radius: 14px;
       padding: 10px 8px;
       text-align: center;
     }
-    #stats .stat .v { font-family: var(--num); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #stats .stat .v { font-family: var(--num); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     #stats .stat .k { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
     #splits, #historyList .laps {
       display: flex;
@@ -419,8 +420,9 @@
     }
     #history h2 .tools { display: flex; align-items: center; gap: 10px; }
     .mini {
-      height: 30px;
-      padding: 0 12px;
+      height: auto;
+      min-height: 30px;   /* 글자가 커져 두 줄이 되면 버튼도 함께 커진다 */
+      padding: 4px 12px;
       font-size: 0.75rem;
       font-weight: 600;
       color: var(--accent);
@@ -476,6 +478,10 @@
     }
     #toast.action { pointer-events: auto; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--accent), 0 8px 30px rgba(0, 0, 0, 0.5); }
     #result .lbl { font-size: 0.95rem; color: var(--muted); }
+    /* 화면 확대로 폭이 아주 좁아지면 라벨을 글자 단위로 쪼개지 않고 스테퍼를 다음 줄 오른쪽으로 내린다 */
+    #result .row, #historyList .edit .row { flex-wrap: wrap; }
+    #result .lbl, #historyList .edit .lbl { flex: 1 1 0; min-width: 3.2em; overflow-wrap: normal; }
+    #result .stepper, #historyList .edit .stepper { margin-left: auto; }
     .stepper {
       display: flex;
       align-items: center;
@@ -532,6 +538,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;                /* 자리가 모자라도 '기록'과 횟수가 붙지 않게 */
+      overflow-wrap: normal;   /* 큰 글자에서도 '기록'·'300회'가 글자 단위로 쪼개지지 않게 (대신 버튼 글이 두 줄로) */
     }
     #historyCount { font-size: 0.8rem; font-weight: 500; color: var(--muted); }
     #historyList {
@@ -552,6 +560,8 @@
       font-size: 0.9rem;
       position: relative;
     }
+    /* 날짜·별·평균 열은 아주 좁아도 '10:00'·'(30분)'·'1:12/R'을 중간에서 끊지 않는다 (자리가 모자라면 점수가 두 줄로) */
+    #historyList li > div:first-child { overflow-wrap: normal; }
     #historyList li + li::before {
       content: '';
       position: absolute;
@@ -567,7 +577,8 @@
       font-size: 1.05rem;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
+      overflow-wrap: normal;   /* 보통은 한 줄. 아주 좁으면 날짜 열을 쪼개는 대신 띄어쓰기에서 줄을 바꾼다 */
+      text-align: right;
     }
     #historyList li.best .score { color: var(--accent); }
     #historyList .del {
@@ -681,8 +692,12 @@
       justify-content: space-between;
       gap: 12px;
       margin-bottom: 14px;
+      flex-wrap: wrap;   /* 화면 확대로 아주 좁아지면 스테퍼를 다음 줄 오른쪽으로 */
     }
-    .field label { color: var(--fg); font-size: 0.95rem; }
+    /* '운동 시간'은 글자 단위로 쪼개지 않는다. 라벨은 글자 폭(max-content)보다 넓어지지 않게 해
+       빈 곳을 눌러도 입력칸에 초점이 가지 않게 한다 */
+    .field label { color: var(--fg); font-size: 0.95rem; flex: 1 1 0; min-width: 3.2em; max-width: max-content; overflow-wrap: normal; }
+    .field .stepper { margin-left: auto; }
     .field .stepper input { width: 72px; }
     .toggle {
       display: flex;
@@ -840,6 +855,23 @@
       #startBtn { height: 54px; }
       #minusBtn, #resetBtn { height: 50px; }
       body[data-state="done"] #ring { --ring: min(30vh, 124px); }
+    }
+
+    /* 높이가 아주 낮은 가로 화면(안드로이드 크롬 가로 등): 토스트는 헤더 가운데로 올려 링·숫자를 가리지 않게 하고,
+       링은 헤더·하단 버튼 사이 높이 안에 들어가게 줄인다 (310px 이상에서는 58vh가 더 작아 그대로) */
+    @media (orientation: landscape) and (max-height: 340px) {
+      :root { --ring: min(58vh, calc(100vh - 130px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 40vw, 320px); }
+      #toast {
+        top: calc(4px + env(safe-area-inset-top));
+        bottom: auto;
+        max-width: calc(100% - 136px - env(safe-area-inset-left) - env(safe-area-inset-right));   /* 좌우 헤더 버튼은 가리지 않게 */
+      }
+    }
+    /* 그보다 더 낮으면 운동 중 안내문은 숨긴다 (잘려서 반만 보이지 않게) */
+    @media (orientation: landscape) and (max-height: 300px) {
+      body[data-state="countdown"] #hint,
+      body[data-state="running"] #hint,
+      body[data-state="paused"] #hint { display: none; }
     }
 
     /* 키 큰 화면(태블릿/PC)에서 가운데 정렬 */
@@ -1211,10 +1243,10 @@
       function renderSplitInfo() {
         if (state !== 'running' && state !== 'paused') { splitInfoEl.textContent = ''; return; }
         var cur = elapsedMs() - lastMark;
-        var html = '이번 <b>' + fmtDur(cur) + '</b>';
+        var html = '이번&nbsp;<b>' + fmtDur(cur) + '</b>';   // 라벨과 값은 줄바꿈으로 떨어지지 않게 붙인다
         if (splits.length) {
-          html += ' · 지난 <b>' + fmtDur(splits[splits.length - 1]) + '</b>';
-          html += ' · 평균 <b>' + fmtDur(avgSplit(splits)) + '</b>';
+          html += ' · 지난&nbsp;<b>' + fmtDur(splits[splits.length - 1]) + '</b>';
+          html += ' · 평균&nbsp;<b>' + fmtDur(avgSplit(splits)) + '</b>';
         }
         splitInfoEl.innerHTML = html;
       }
