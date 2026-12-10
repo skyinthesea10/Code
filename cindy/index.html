@@ -1646,6 +1646,15 @@
       // 터치로 길게 눌러 리셋한 뒤 손을 뗄 때, 그 자리에 나타난 시작 버튼이 눌리지 않게 이 터치의 클릭을 막는다
       // (포인터 이벤트는 그대로 오므로 길게 누르기는 동작한다. 이 버튼에는 클릭 동작이 없다)
       resetBtn.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+      // 키보드: 포커스한 리셋·새 운동 버튼에서 Enter·Space를 2초 누르고 있으면 리셋 (실행 중의 Space는 라운드 +1로 둔다)
+      resetBtn.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.code !== 'Space') return;
+        if (state !== 'done' && state !== 'paused') return;
+        e.preventDefault();
+        if (!e.repeat) holdStart(e);
+      });
+      resetBtn.addEventListener('keyup', holdCancel);
+      resetBtn.addEventListener('blur', holdCancel);
 
       // ---------- 설정 ----------
       function applyMinutes(v) {
@@ -1677,10 +1686,14 @@
         settingsEl.hidden = false;
       });
       $('closeSettings').addEventListener('click', closeSettings);
+      // 배경을 눌렀다 뗀 경우에만 닫는다 (시트 안에서 글자를 끌어 선택하다 배경 위에서 놓아도 닫히지 않게)
+      var settingsDownOnBackdrop = false;
+      settingsEl.addEventListener('pointerdown', function (e) { settingsDownOnBackdrop = (e.target === settingsEl); });
       settingsEl.addEventListener('click', function (e) {
-        if (e.target === settingsEl) closeSettings();
+        if (e.target === settingsEl && settingsDownOnBackdrop) closeSettings();
       });
       minutesInput.addEventListener('change', function () { applyMinutes(minutesInput.value); });
+      minutesInput.addEventListener('wheel', function () { if (document.activeElement === minutesInput) minutesInput.blur(); }, { passive: true });
       $('minMinus').addEventListener('click', function () { applyMinutes(minutes - 1); });
       $('minPlus').addEventListener('click', function () { applyMinutes(minutes + 1); });
       presetsEl.addEventListener('click', function (e) {
@@ -1787,6 +1800,8 @@
         input.addEventListener('change', function () { setter(input.value); });
         // 탭한 위치와 상관없이 기존 값을 덮어쓰도록 전체 선택 (0 앞에 커서가 놓여 7을 치면 70이 되는 것을 막는다)
         input.addEventListener('focus', function () { setTimeout(function () { try { input.select(); } catch (e) {} }, 0); });
+        // PC: 포커스된 칸 위에서 휠을 굴리면 값이 바뀌지 않게 포커스를 뺀다 (입력한 값은 이미 반영되어 있다)
+        input.addEventListener('wheel', function () { if (document.activeElement === input) input.blur(); }, { passive: true });
         input.addEventListener('input', function () {
           var v = parseInt(input.value, 10);
           if (!isNaN(v)) setter(v);
@@ -2098,7 +2113,9 @@
         ioText.value = exportJSON();
       });
       $('ioClose').addEventListener('click', function () { ioModal.hidden = true; });
-      ioModal.addEventListener('click', function (e) { if (e.target === ioModal) ioModal.hidden = true; });
+      var ioDownOnBackdrop = false;   // 배경을 눌렀다 뗀 경우에만 닫는다 (글자를 끌어 선택하다 배경에서 놓아도 닫히지 않게)
+      ioModal.addEventListener('pointerdown', function (e) { ioDownOnBackdrop = (e.target === ioModal); });
+      ioModal.addEventListener('click', function (e) { if (e.target === ioModal && ioDownOnBackdrop) ioModal.hidden = true; });
 
       // ---------- 이어하기 모달 ----------
       var pendingProgress = null;
@@ -2422,15 +2439,26 @@
       document.addEventListener('keydown', function (e) {
         if (e.defaultPrevented) return;   // 설정 창 등 다른 핸들러가 이미 처리한 키
         var tag = (e.target && e.target.tagName) || '';
+        // Esc: 설정·내보내기 시트를 닫는다 (이어하기 질문은 둘 중 하나를 골라야 하므로 그대로 둔다)
+        if (e.key === 'Escape' && !settingsEl.hidden) { closeSettings(); return; }
+        if (e.key === 'Escape' && !ioModal.hidden) { ioModal.hidden = true; return; }
         if (tag === 'INPUT') return;
         if (modalOpen()) return;
         // 기록 목록의 버튼(수정 스테퍼·삭제)에 포커스가 있으면 Enter/Space는 그 버튼을 누르는 데 쓴다
         if (tag === 'BUTTON' && e.target.closest('#historyList')) return;
-        if (e.code === 'Space') { e.preventDefault(); if (state === 'running') addRound(performance.now()); }
+        // 키를 누르고 있어 생기는 자동 반복은 무시한다 (한 번 누름 = 한 번 동작). 반복된 키가 포커스된 버튼을 거듭 누르지도 않게 한다
+        if (e.repeat) { if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Backspace') e.preventDefault(); return; }
+        if (e.code === 'Space') {
+          // 대기·완료 화면에서는 포커스된 버튼(시작·스테퍼 등)을 Space로 누를 수 있게 둔다
+          if (tag === 'BUTTON' && (state === 'idle' || state === 'done')) return;
+          e.preventDefault();
+          if (state === 'running') addRound(performance.now());
+        }
         // preventDefault: 포커스가 남아 있는 버튼(취소·내보내기 등)이 같은 Enter로 눌리지 않게 한다
         else if (e.key === 'Enter' && state === 'idle') { e.preventDefault(); beginCountdown(); }
         else if (e.key === 'Escape' && state === 'countdown') cancelCountdown();
-        else if (e.key === 'p' || e.key === 'P') pauseBtn.click();
+        // P: 한글 자판(ㅔ)에서도 동작하고, Ctrl·Cmd+P(인쇄) 같은 조합키에는 반응하지 않는다
+        else if ((e.key === 'p' || e.key === 'P' || e.code === 'KeyP') && !e.ctrlKey && !e.metaKey && !e.altKey) pauseBtn.click();
         else if (e.key === 'Backspace') undoRound();
       });
 
