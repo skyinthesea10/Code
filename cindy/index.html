@@ -1610,9 +1610,10 @@
 
       // 화면 전체 탭: 컨트롤(data-nocount) 위가 아니면 라운드 +1
       // 다른 손가락·손바닥이 화면에 닿아 있어도(첫 터치가 아니어도) 센다. 동시에 닿은 여러 손가락은 디바운스로 한 번만 센다
-      var tapPointerId = null;     // 방금 라운드를 올린 터치(마우스 제외). 취소로 끝나면 그 라운드를 되돌린다
-      var tapRounds = 0;           // 그 터치 직후의 라운드 수 (그 사이 다른 조작이 있었으면 되돌리지 않는다)
-      var tapPrevAt = -Infinity;   // 그 터치 전의 lastTapAt
+      // 라운드를 올린 뒤 아직 화면에 닿아 있는 터치들(마우스 제외), 오래된 것부터.
+      // { id, rounds: 그 터치 직후의 라운드 수, prevAt: 그 터치 전의 lastTapAt, cancelled: 취소됨 }. 취소로 끝나면 그 라운드를 되돌린다
+      var taps = [];
+      function tapIndex(id) { for (var i = taps.length - 1; i >= 0; i--) { if (taps[i].id === id) return i; } return -1; }
       document.addEventListener('pointerdown', function (e) {
         if (state !== 'running') return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;   // 우클릭·휠클릭은 세지 않는다
@@ -1621,25 +1622,29 @@
         var prevAt = lastTapAt;
         addRound(performance.now());
         if (rounds > before && e.pointerType !== 'mouse') {
-          tapPointerId = e.pointerId;
-          tapRounds = rounds;
-          tapPrevAt = prevAt;
+          taps.push({ id: e.pointerId, rounds: rounds, prevAt: prevAt, cancelled: false });
         }
       }, { passive: true });
       document.addEventListener('pointerup', function (e) {
-        if (e.pointerId === tapPointerId) tapPointerId = null;
+        var i = tapIndex(e.pointerId);
+        if (i >= 0) taps.splice(i, 1);
       }, { passive: true });
       // 시스템 제스처 등으로 터치가 취소되면(pointercancel) 그 터치로 올라간 라운드를 소리 없이 되돌린다
       document.addEventListener('pointercancel', function (e) {
-        if (e.pointerId !== tapPointerId) return;
-        tapPointerId = null;
-        if (rounds !== tapRounds) return;
-        if (state === 'done') {   // 종료 직전의 터치가 종료 뒤에 취소된 경우: 방금 저장한 기록에서 뺀다
-          if (currentRecord()) setRounds(rounds - 1);
-          return;
+        var i = tapIndex(e.pointerId);
+        if (i < 0) return;
+        taps[i].cancelled = true;
+        // 가장 최근에 센 터치부터, 취소된 것만 차례로 되돌린다 (그 사이 다른 조작이 있었으면 되돌리지 않는다)
+        while (taps.length && taps[taps.length - 1].cancelled) {
+          var t = taps.pop();
+          if (rounds !== t.rounds) { taps = []; return; }
+          if (state === 'done') {   // 종료 직전의 터치가 종료 뒤에 취소된 경우: 방금 저장한 기록에서 뺀다
+            if (currentRecord()) setRounds(rounds - 1);
+            continue;
+          }
+          undoRound(true);
+          if (rounds === t.rounds - 1) lastTapAt = t.prevAt;   // 되돌린 탭이 다음 탭의 디바운스를 막지 않게
         }
-        undoRound(true);
-        if (rounds === tapRounds - 1) lastTapAt = tapPrevAt;   // 되돌린 탭이 다음 탭의 디바운스를 막지 않게
       }, { passive: true });
 
       // ---------- 버튼 ----------
