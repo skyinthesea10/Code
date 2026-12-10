@@ -2514,7 +2514,8 @@
         if (tag === 'INPUT') return;
         if (modalOpen()) return;
         // 기록 목록의 버튼(수정 스테퍼·삭제)에 포커스가 있으면 Enter/Space는 그 버튼을 누르는 데 쓴다
-        if (tag === 'BUTTON' && e.target.closest('#historyList')) return;
+        // 단, Enter를 누르고 있어 생기는 자동 반복으로 거듭 눌리지는 않게 한다 (삭제 두 번 누름·스테퍼 연타 방지)
+        if (tag === 'BUTTON' && e.target.closest('#historyList')) { if (e.repeat && e.key === 'Enter') e.preventDefault(); return; }
         // 키를 누르고 있어 생기는 자동 반복은 무시한다 (한 번 누름 = 한 번 동작). 반복된 키가 포커스된 버튼을 거듭 누르지도 않게 한다
         if (e.repeat) { if (e.code === 'Space' || e.key === 'Enter' || e.key === 'Backspace') e.preventDefault(); return; }
         if (e.code === 'Space') {
